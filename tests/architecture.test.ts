@@ -120,6 +120,15 @@ function checkFileViolations(filePath: string, source: string): string[] {
   const area = topLevelAreaOf(filePath);
   const imports = extractImportSpecifiers(source);
 
+  // Rule 0: Supabase SDK is encapsulated strictly inside src/user/ (ADR-005, S1)
+  if (area !== 'user') {
+    for (const spec of imports) {
+      if (spec === '@supabase/supabase-js' || spec.startsWith('@supabase/')) {
+        violations.push(`${relFile}: only src/user may import "${spec}"`);
+      }
+    }
+  }
+
   // Rule 1: Presentation never imports repositories, data-access, or pg directly
   if (area === 'presentation') {
     for (const spec of imports) {
@@ -239,5 +248,36 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     );
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatch(/must not write to table "wallets"/);
+  });
+
+  it('allows UserService to call EconomyService and ReminderService through public index only, and isolates @supabase/supabase-js to src/user', () => {
+    const goodUser = path.join(SRC_ROOT, 'user', 'user.service.ts');
+    expect(
+      checkFileViolations(
+        goodUser,
+        `import type { EconomyService } from '../economy/index.js';\nimport type { ReminderService } from '../reminder/index.js';`,
+      ),
+    ).toEqual([]);
+
+    const badUserInternal = path.join(SRC_ROOT, 'user', 'user.service.ts');
+    expect(
+      checkFileViolations(
+        badUserInternal,
+        `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      ),
+    ).toHaveLength(1);
+
+    const badPresentationSupabase = path.join(
+      SRC_ROOT,
+      'presentation',
+      'controllers',
+      'bad.controller.ts',
+    );
+    expect(
+      checkFileViolations(
+        badPresentationSupabase,
+        `import { createClient } from '@supabase/supabase-js';`,
+      ),
+    ).toHaveLength(1);
   });
 });

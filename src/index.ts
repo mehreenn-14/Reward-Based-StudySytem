@@ -1,15 +1,59 @@
 import path from 'node:path';
 import { checkDatabaseHealth, createPool } from './data-access/db.js';
+import { InMemoryEconomyService } from './economy/index.js';
 import { createApp } from './presentation/app.js';
+import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
+import { NoopReminderService } from './reminder/index.js';
+import { SystemClock } from './shared/clock.js';
 import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
+import { createUserService, SupabaseAuthGateway } from './user/index.js';
 
 loadEnvFileIfExists();
 const config = getAppConfig();
 const pool = createPool(config.databaseUrl);
+const clock = new SystemClock();
+
+// TODO(S4): replace InMemoryEconomyService stub with the real PostgreSQL EconomyService when S4 merges.
+const economyService = new InMemoryEconomyService(clock);
+const reminderService = new NoopReminderService();
+
+let userService;
+let jwtVerifier;
+
+if (config.authMode === 'supabase') {
+  if (!config.supabaseUrl || !config.supabaseAnonKey || !config.supabaseServiceRoleKey) {
+    throw new Error(
+      'Supabase auth configuration is incomplete: set SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY in .env',
+    );
+  }
+
+  const authGateway = new SupabaseAuthGateway({
+    supabaseUrl: config.supabaseUrl,
+    supabaseAnonKey: config.supabaseAnonKey,
+    supabaseServiceRoleKey: config.supabaseServiceRoleKey,
+  });
+
+  userService = createUserService({
+    pool,
+    economyService,
+    reminderService,
+    authGateway,
+    clock,
+    appBaseUrl: config.appBaseUrl,
+  });
+
+  jwtVerifier = createJoseJwksVerifier({
+    supabaseUrl: config.supabaseUrl,
+    clock,
+  });
+}
 
 const app = createApp({
   checkHealth: () => checkDatabaseHealth(pool),
   authMode: config.authMode,
+  cookieSecure: config.cookieSecure,
+  userService,
+  jwtVerifier,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });
 

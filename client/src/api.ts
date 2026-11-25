@@ -1,0 +1,119 @@
+export interface ProfileData {
+  id: string;
+  email: string | null;
+  displayName: string | null;
+  userTimezone: string;
+  profileComplete: boolean;
+  timezoneChangedAt: string | null;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+interface ErrorBody {
+  code?: string;
+  message?: string;
+}
+
+async function parseJson<T>(res: Response): Promise<T> {
+  const data = (await res.json().catch(() => ({}))) as T & ErrorBody;
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      data.code ?? 'REQUEST_FAILED',
+      data.message ?? `Request failed (${res.status})`,
+    );
+  }
+  return data;
+}
+
+async function jsonRequest<T>(
+  url: string,
+  method: 'GET' | 'POST' | 'PATCH',
+  body?: unknown,
+): Promise<T> {
+  const init: RequestInit = {
+    method,
+    credentials: 'same-origin',
+  };
+
+  if (method !== 'GET') {
+    init.headers = { 'Content-Type': 'application/json' };
+    init.body = JSON.stringify(body ?? {});
+  }
+
+  const res = await fetch(url, init);
+  return parseJson<T>(res);
+}
+
+export async function fetchMe(): Promise<ProfileData | null> {
+  const first = await fetch('/api/me', { credentials: 'same-origin' });
+  if (first.ok) {
+    return (await first.json()) as ProfileData;
+  }
+
+  if (first.status !== 401) {
+    await parseJson<ProfileData>(first);
+  }
+
+  // Attempt one silent cookie refresh if access token expired
+  const refresh = await fetch('/api/auth/refresh', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  if (!refresh.ok) {
+    return null;
+  }
+
+  const retry = await fetch('/api/me', { credentials: 'same-origin' });
+  if (!retry.ok) {
+    return null;
+  }
+  return (await retry.json()) as ProfileData;
+}
+
+export function signUp(email: string, password: string): Promise<{ authenticated: boolean }> {
+  return jsonRequest('/api/auth/sign-up', 'POST', { email, password });
+}
+
+export function signIn(email: string, password: string): Promise<{ authenticated: boolean }> {
+  return jsonRequest('/api/auth/sign-in', 'POST', { email, password });
+}
+
+export function signOut(): Promise<{ authenticated: boolean }> {
+  return jsonRequest('/api/auth/sign-out', 'POST', {});
+}
+
+export function requestPasswordRecovery(email: string): Promise<{ sent: boolean }> {
+  return jsonRequest('/api/auth/recover', 'POST', { email });
+}
+
+export function updatePasswordWithRecovery(input: {
+  recoveryToken?: string;
+  refreshToken?: string;
+  tokenHash?: string;
+  newPassword: string;
+}): Promise<{ updated: boolean }> {
+  return jsonRequest('/api/auth/update-password', 'POST', input);
+}
+
+export function completeProfileSetup(
+  displayName: string,
+  timezone: string,
+): Promise<ProfileData> {
+  return jsonRequest('/api/profile/setup', 'POST', { displayName, timezone });
+}
+
+export function changeTimezone(timezone: string): Promise<ProfileData> {
+  return jsonRequest('/api/profile/timezone', 'PATCH', { timezone });
+}

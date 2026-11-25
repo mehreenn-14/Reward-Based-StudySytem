@@ -24,3 +24,15 @@ export class ProfileIncompleteError extends DomainError {
     super('PROFILE_INCOMPLETE', message, 409);
   }
 }
+
+export class ValidationError extends DomainError {
+  constructor(message: string) {
+    super('VALIDATION_ERROR', message, 400);
+  }
+}
+
+export class UnsupportedMediaTypeError extends DomainError {
+  constructor(message = 'Content-Type must be application/json') {
+    super('UNSUPPORTED_MEDIA_TYPE', message, 415);
+  }
+}
