@@ -9,7 +9,7 @@ A web-based study platform for Students who struggle with time management and lo
 
 The product is used through a web browser and needs an internet connection. There is no offline mode (CON-002).
 
-> **Status of this file.** The documents and decisions below are final for Deliverable 4. Commands and environment variable names marked **[S0]** are fixed when the walking skeleton (slice S0) is built, and S0 must update this file with the real values. Do not trust a command marked **[S0]** until S0 is merged.
+> **Status of this file.** Updated in slice S0 (walking skeleton) with the final commands, local ports, and environment variable names.
 
 ## Project documents
 
@@ -56,8 +56,8 @@ Only the owning service writes its tables, and balances change only inside `econ
 
 ## Prerequisites
 
-- Node.js and a package manager. **[S0]** records the versions.
-- PostgreSQL, either installed locally or run with Docker Compose. **[S0]** chooses one and records it in the table at the end of this file.
+- Node.js LTS (recorded in S0: `v26.13.1`) and `npm` (`11.20.0`).
+- Local PostgreSQL installation (no Docker).
 - A Supabase project (free plan).
 - A Brevo account (free plan) with a verified sender, for real reminder email. It is not needed for development, which uses the console/log adapter.
 - An internet connection (Supabase Auth and Brevo are cloud services).
@@ -69,12 +69,19 @@ Only the owning service writes its tables, and balances change only inside `econ
 ```bash
 git clone <repository-url>
 cd <project-folder>
-# install dependencies   [S0]
+npm install
 ```
 
 ### 2. Create the database
 
-Create two PostgreSQL databases, one for the application and one for tests, and note their connection strings. **[S0]** adds the exact commands (local install or Docker Compose).
+Using your local PostgreSQL installation, create two databases — `studyplatform` (application) and `studyplatform_test` (tests):
+
+```sql
+CREATE DATABASE studyplatform;
+CREATE DATABASE studyplatform_test;
+```
+
+Put their connection strings in `.env` as `DATABASE_URL` and `TEST_DATABASE_URL`. Never hardcode connection strings and never commit `.env`.
 
 ### 3. Set up Supabase
 
@@ -98,33 +105,48 @@ The free plan allows 300 emails per day, shared with Supabase authentication ema
 
 ### 5. Configure the environment
 
-Copy the example environment file to `.env` and fill it in. **[S0]** creates `.env.example` with the final variable names. The values needed are:
+Copy `.env.example` to `.env` and fill in your local values:
 
-| Value | Where it comes from |
+| Variable | Purpose |
 |---|---|
-| Application database connection string | Step 2 |
-| Test database connection string | Step 2 |
-| Supabase project URL, anon key, `service_role` key | Step 3 |
-| Email adapter (`console` or `brevo`) and Brevo credentials | Step 4 |
-| Whether cookies are `Secure` | Off for plain `http://localhost`, on otherwise |
+| `PORT` | Express server port (default `3000`) |
+| `DATABASE_URL` | Connection string for `studyplatform` |
+| `TEST_DATABASE_URL` | Connection string for `studyplatform_test` (must differ from `DATABASE_URL` and end in `_test`) |
+| `AUTH_MODE` | `dev` to activate the S0 dev auth stub; `supabase` for Supabase Auth (S1 onward) |
+| `COOKIE_SECURE` | `false` for plain `http://localhost`, `true` over HTTPS |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | From Step 3 (server-side only; never sent to browser) |
+| `EMAIL_ADAPTER`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | `console` (default) or `brevo` with Step 4 credentials |
 
-`.env` is never committed.
+`.env` is gitignored and must never be committed.
 
 ### 6. Run migrations and start
 
 ```bash
-# run migrations        [S0]
-# start the application [S0]
+# Apply pending SQL migrations to DATABASE_URL
+npm run migrate
+
+# Development mode (auto-reload):
+# - Express API & health check on http://localhost:3000
+# - Vite React dev server on http://localhost:5173 (proxies /api/* to http://localhost:3000)
+npm run dev
 ```
 
-Then open the address printed on start in a browser.
+Open `http://localhost:5173` in a browser; the UI shell calls `GET /api/health` (also directly reachable at `http://localhost:3000/api/health`).
+
+To run in production-like mode (Express serves the built React app from the same process on `http://localhost:3000`, ADR-006):
+
+```bash
+npm run build
+npm start
+```
 
 ## Running the tests
 
-Tests run against a real test PostgreSQL, because the money, time and concurrency rules need real row locks and constraints.
+Tests run sequentially (`fileParallelism: false`) against the real local `studyplatform_test` PostgreSQL database, because the money, time and concurrency rules need real row locks and constraints. The test runner refuses to run if `TEST_DATABASE_URL` equals `DATABASE_URL` or if the database name does not end in `_test`.
 
 ```bash
-# run all tests   [S0]
+npm test
+npm run typecheck
 ```
 
 The rules that must be covered by tests are listed in `AGENTS.md` §7: duplicate award, repeated purchase, concurrent purchases, study payment difference, a stop across local midnight, concurrent challenge acceptance, one open challenge per pair, reset exactly once, Task status at local midnight, display-name uniqueness, a rollback publishing no event, and ledger reconciliation.
@@ -160,19 +182,18 @@ Before the demonstration:
 - The month changes at UTC midnight for everyone, so a Student far from UTC sees the reset at an odd local hour.
 - Study paid after a challenge deadline does not count toward that challenge.
 - Email delivery is not guaranteed, and a duplicate email is possible in rare crash cases.
+- Wallet balances (`points_balance`, `reserved_points`, `coins_balance`, `total_points`) and ledger deltas use PostgreSQL 32-bit `INTEGER` (maximum `2,147,483,647`), which fits all realistic student usage while returning native JavaScript numbers from the `pg` driver.
 - Out of scope (PRD §12): complaints and recovery of lost study time, a purchase history, and reminders tied to Tasks.
 
 ## Choices recorded in S0
 
-S0 fills in this table. Until then the cells are empty.
-
 | Choice | Decision |
 |---|---|
-| PostgreSQL: local install or Docker Compose | |
-| Node.js version and package manager | |
+| PostgreSQL: local install or Docker Compose | Local installation (no Docker). Two databases: `studyplatform` (app) and `studyplatform_test` (tests) via `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` |
+| Node.js version and package manager | Node.js LTS (`v26.13.1`) and `npm` (`11.20.0`) |
 | Supabase email: Brevo as custom SMTP, or confirmation turned off | |
-| Command to install, migrate, start and test | |
-| Environment variable names | |
+| Command to install, migrate, start and test | Install: `npm install`; Migrate: `npm run migrate`; Dev: `npm run dev` (Express on `http://localhost:3000`, Vite on `http://localhost:5173` proxying `/api/*`); Prod-like: `npm run build` then `npm start` (`http://localhost:3000`); Test: `npm test`; Typecheck: `npm run typecheck` |
+| Environment variable names | `PORT`, `DATABASE_URL`, `TEST_DATABASE_URL`, `AUTH_MODE`, `COOKIE_SECURE`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `EMAIL_ADAPTER`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` (see `.env.example`) |
 
 ## Team
 
