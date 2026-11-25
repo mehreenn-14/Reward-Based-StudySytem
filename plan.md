@@ -1,6 +1,6 @@
 # plan.md — Version 02
 
-**Date:** 2026-11-24 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** Stage 2 review done, no slice started
+**Date:** 2026-11-24 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0 done, S1 next
 
 plan.md is a living artefact. Every change creates a new saved version (`plan-v03.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
 
@@ -62,7 +62,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 
 | ID | Slice (what the Student can do) | Requirements | Lead | Depends on | Mode | Priority | Status |
 |---|---|---|---|---|---|---|---|
-| S0 | Walking skeleton: scaffold; migration runner and baseline migration (`user_profiles`, `wallets`, `economy_transactions`); clock; transaction helper with `tx.afterCommit`; test setup; UI shell; Economy interface and stub; dev auth stub (injects `user_id` and timezone); README choices | ADR-001, ADR-002, ADR-006 | All | none | HITL | 1 | Not started |
+| S0 | Walking skeleton: scaffold; migration runner and baseline migration (`user_profiles`, `wallets`, `economy_transactions`); clock; transaction helper with `tx.afterCommit`; test setup; UI shell; Economy interface and stub; dev auth stub (injects `user_id` and timezone); README choices | ADR-001, ADR-002, ADR-006 | All | none | HITL | 1 | Done |
 | S1 | Sign up, sign in, sign out, password recovery, profile setup (unique display name, timezone), timezone change limited to once per 24 hours | CON-001, BR-017, AC-023 | A | S0 | HITL | 1 | Not started |
 | S2 | Create Tasks (date only); change priority of a Pending Task; change the target date of a not-completed Task | FR-002, FR-003, BR-006, BR-022 | A | S1 | AFK | 1 | Not started |
 | S3 | Complete a Task; see Pending, Completed or Overdue; completed Task cannot be edited | FR-001, FR-012 | A | S2 | HITL | 1 | Not started |
@@ -154,6 +154,7 @@ Loop: select slice → load context → refine criteria and tests → choose HIT
 |---|---|---|
 | v01 | 2026-11-24 | First plan, drafted from PRD Revision 3, ADR-001 to ADR-006 and the agreed division of work. |
 | v02 | 2026-11-24 | Stage 2 review recorded (§11). PRD Revision 4, ADR-001 to ADR-005 revision 4, ADR-006 revision 2, `architecture.md` and `AGENTS.md` updated. S0, S1, S2, S3, S5, S6, S7, S12, S13, S14a, S15 scopes and key checks changed; schedule re-ordered with a Thursday feature freeze; cut order set; cross-review rule clarified. |
+| v03 | 2026-11-25 | S0 done: migration runner and baseline, transaction helper with afterCommit, clock, Economy interface and stub (contract confirmed by all three members), dev auth stub, UI shell, tests (25 passing), architecture test. |
 
 ## 11. Stage 2 review: findings and resolutions
 
