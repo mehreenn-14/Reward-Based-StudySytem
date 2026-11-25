@@ -1,0 +1,97 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * Named domain configuration constants (AGENTS.md §9).
+ * Business logic must read these values rather than hardcoding magic numbers.
+ */
+export const DOMAIN_CONFIG = {
+  // Task awards (BR-014)
+  TASK_POINTS: 5,
+  TASK_COINS_BY_PRIORITY: {
+    HIGH: 30,
+    MEDIUM: 20,
+    LOW: 10,
+  },
+
+  // Study awards (BR-015)
+  STUDY_MINUTES_PER_COIN: 3,
+  STUDY_MINUTES_PER_POINT: 6,
+
+  // Reward Store (BR-016)
+  REWARD_MIN_COST_COINS: 10,
+
+  // Text length bounds (FR-002, BR-016, BR-017, BR-020)
+  TASK_TITLE_MIN_LENGTH: 1,
+  TASK_TITLE_MAX_LENGTH: 100,
+  REWARD_TITLE_MIN_LENGTH: 1,
+  REWARD_TITLE_MAX_LENGTH: 100,
+  DISPLAY_NAME_MIN_LENGTH: 3,
+  DISPLAY_NAME_MAX_LENGTH: 20,
+  REMINDER_MESSAGE_MIN_LENGTH: 1,
+  REMINDER_MESSAGE_MAX_LENGTH: 100,
+
+  // Reminders (BR-020, ADR-005)
+  REMINDER_MAX_SCHEDULES_PER_STUDENT: 10,
+  REMINDER_LEASE_MINUTES: 2,
+  REMINDER_RETRY_BACKOFF_MINUTES: [1, 5, 30] as const,
+  REMINDER_LATE_TOLERANCE_MINUTES: 60,
+
+  // Leaderboard (FR-007, ADR-004)
+  LEADERBOARD_TOP_ROWS: 10,
+  LEADERBOARD_TIE_ORDER: ['lower(display_name)', 'user_id'] as const,
+
+  // Study timer & confirmation (NFR-003, BR-019, ADR-003)
+  STUDY_CONFIRMATION_MINUTES: 180,
+  STUDY_CONFIRMATION_TIMEOUT_MINUTES: 5,
+  STUDY_HEARTBEAT_INTERVAL_SECONDS: 60,
+  STUDY_INTERRUPTED_THRESHOLD_MINUTES: 3,
+
+  // Streaks (BR-021)
+  STREAK_MIN_MINUTES: 1,
+  STREAK_MAX_MINUTES: 1440,
+
+  // Timezone & scheduler (ADR-003)
+  TIMEZONE_CHANGE_MIN_INTERVAL_HOURS: 24,
+  SCHEDULER_TICK_SECONDS: 60,
+} as const;
+
+export type AuthMode = 'dev' | 'supabase';
+export type EmailAdapterMode = 'console' | 'brevo';
+
+export interface AppConfig {
+  port: number;
+  databaseUrl: string | undefined;
+  testDatabaseUrl: string | undefined;
+  authMode: AuthMode;
+  cookieSecure: boolean;
+  emailAdapter: EmailAdapterMode;
+}
+
+export function loadEnvFileIfExists(cwd: string = process.cwd()): void {
+  const envPath = path.join(cwd, '.env');
+  if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+    process.loadEnvFile(envPath);
+  }
+}
+
+export function getAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const rawPort = env.PORT ?? '3000';
+  const port = Number.parseInt(rawPort, 10);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error(`Invalid PORT value: ${rawPort}`);
+  }
+
+  const authMode: AuthMode = env.AUTH_MODE === 'dev' ? 'dev' : 'supabase';
+  const emailAdapter: EmailAdapterMode = env.EMAIL_ADAPTER === 'brevo' ? 'brevo' : 'console';
+  const cookieSecure = env.COOKIE_SECURE === 'true';
+
+  return {
+    port,
+    databaseUrl: env.DATABASE_URL,
+    testDatabaseUrl: env.TEST_DATABASE_URL,
+    authMode,
+    cookieSecure,
+    emailAdapter,
+  };
+}
