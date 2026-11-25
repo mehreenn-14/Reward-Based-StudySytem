@@ -1,0 +1,243 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const SRC_ROOT = path.resolve(process.cwd(), 'src');
+
+const SERVICE_MODULES = [
+  'user',
+  'economy',
+  'task',
+  'study',
+  'reward',
+  'challenge',
+  'reminder',
+] as const;
+
+type ServiceModule = (typeof SERVICE_MODULES)[number];
+
+/**
+ * Exclusive table write ownership (AGENTS.md §3, ADR-001, ADR-003 rev 4).
+ */
+const OWNED_TABLES: Record<ServiceModule, readonly string[]> = {
+  user: ['user_profiles'],
+  economy: ['wallets', 'economy_transactions'],
+  task: ['tasks'],
+  study: ['study_sessions', 'study_segments', 'study_payments', 'streak_settings'],
+  reward: ['rewards', 'long_term_goals'],
+  challenge: ['challenges'],
+  reminder: ['reminder_schedules', 'scheduled_reminders', 'system_alerts'],
+};
+
+const ALL_DOMAIN_TABLES = new Set(Object.values(OWNED_TABLES).flat());
+
+/**
+ * Allowed service-to-service dependencies (AGENTS.md §4, ADR-001).
+ * Every service except `economy` (leaf) may call `reminder` for `recordAlert`.
+ */
+const ALLOWED_SERVICE_IMPORTS: Record<ServiceModule, readonly ServiceModule[]> = {
+  user: ['economy', 'task', 'study', 'reward', 'challenge', 'reminder'],
+  economy: [],
+  task: ['economy', 'reminder'],
+  study: ['economy', 'reminder'],
+  reward: ['economy', 'reminder'],
+  challenge: ['economy', 'reminder'],
+  reminder: [],
+};
+
+function collectTsFiles(dir: string): string[] {
+  if (!fs.existsSync(dir)) {
+    return [];
+  }
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectTsFiles(full));
+    } else if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+function extractImportSpecifiers(source: string): string[] {
+  const specs: string[] = [];
+  const staticImportRe = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  const dynamicImportRe = /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+  for (const match of source.matchAll(staticImportRe)) {
+    if (match[1]) specs.push(match[1]);
+  }
+  for (const match of source.matchAll(dynamicImportRe)) {
+    if (match[1]) specs.push(match[1]);
+  }
+  return specs;
+}
+
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+}
+
+function extractSqlWrittenTables(source: string): string[] {
+  const cleaned = stripComments(source);
+  const writeRe =
+    /\b(?:INSERT\s+INTO|UPDATE(?:\s+ONLY)?|DELETE\s+FROM(?:\s+ONLY)?|TRUNCATE(?:\s+TABLE)?)\s+(?:public\.)?"?([a-z_][a-z0-9_]*)"?/gi;
+  const tables: string[] = [];
+  for (const match of cleaned.matchAll(writeRe)) {
+    const table = match[1]?.toLowerCase();
+    if (table && ALL_DOMAIN_TABLES.has(table)) {
+      tables.push(table);
+    }
+  }
+  return tables;
+}
+
+function resolveRelativeTarget(fromFile: string, specifier: string): string | null {
+  if (!specifier.startsWith('.')) {
+    return null;
+  }
+  const normalized = specifier.replace(/\.js$/, '.ts');
+  return path.resolve(path.dirname(fromFile), normalized);
+}
+
+function topLevelAreaOf(absPath: string): string | null {
+  const rel = path.relative(SRC_ROOT, absPath);
+  if (rel.startsWith('..')) {
+    return null;
+  }
+  const firstSegment = rel.split(path.sep)[0];
+  return firstSegment ?? null;
+}
+
+function isServiceModule(area: string | null): area is ServiceModule {
+  return area !== null && (SERVICE_MODULES as readonly string[]).includes(area);
+}
+
+function checkFileViolations(filePath: string, source: string): string[] {
+  const violations: string[] = [];
+  const relFile = path.relative(SRC_ROOT, filePath).replace(/\\/g, '/');
+  const area = topLevelAreaOf(filePath);
+  const imports = extractImportSpecifiers(source);
+
+  // Rule 1: Presentation never imports repositories, data-access, or pg directly
+  if (area === 'presentation') {
+    for (const spec of imports) {
+      if (spec === 'pg' || spec.startsWith('pg/')) {
+        violations.push(`${relFile}: presentation must not import "${spec}"`);
+        continue;
+      }
+      if (/repository/i.test(spec)) {
+        violations.push(`${relFile}: presentation must not import repository "${spec}"`);
+      }
+      const target = resolveRelativeTarget(filePath, spec);
+      if (target && topLevelAreaOf(target) === 'data-access') {
+        violations.push(`${relFile}: presentation must not import data-access ("${spec}")`);
+      }
+    }
+
+    for (const table of extractSqlWrittenTables(source)) {
+      violations.push(`${relFile}: presentation must not contain SQL writes to "${table}"`);
+    }
+  }
+
+  // Rule 2, 3, 4: Service layer rules
+  if (isServiceModule(area)) {
+    const allowedTargets = new Set<ServiceModule>(ALLOWED_SERVICE_IMPORTS[area]);
+    const ownedTables = new Set<string>(OWNED_TABLES[area]);
+
+    for (const spec of imports) {
+      const target = resolveRelativeTarget(filePath, spec);
+      if (!target) {
+        continue;
+      }
+      const targetArea = topLevelAreaOf(target);
+
+      // Services never import Presentation
+      if (targetArea === 'presentation') {
+        violations.push(`${relFile}: service "${area}" must not import presentation ("${spec}")`);
+        continue;
+      }
+
+      // Cross-service imports must be in AGENTS.md §4 table and go through public index
+      if (isServiceModule(targetArea) && targetArea !== area) {
+        if (!allowedTargets.has(targetArea)) {
+          violations.push(
+            `${relFile}: forbidden service-to-service call "${area}" -> "${targetArea}" ("${spec}")`,
+          );
+        }
+
+        const relWithinTarget = path
+          .relative(path.join(SRC_ROOT, targetArea), target)
+          .replace(/\\/g, '/');
+        if (relWithinTarget !== 'index.ts' && relWithinTarget !== '') {
+          violations.push(
+            `${relFile}: cross-service import "${spec}" must target "${targetArea}/index.js", not internal file "${relWithinTarget}"`,
+          );
+        }
+      }
+    }
+
+    // Exclusive table write ownership
+    for (const table of extractSqlWrittenTables(source)) {
+      if (!ownedTables.has(table)) {
+        violations.push(
+          `${relFile}: service "${area}" must not write to table "${table}" (owned elsewhere)`,
+        );
+      }
+    }
+  }
+
+  return violations;
+}
+
+describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
+  it('enforces layer rules, allowed service-to-service calls, and table ownership across src/', () => {
+    const files = collectTsFiles(SRC_ROOT);
+    expect(files.length).toBeGreaterThan(0);
+
+    const allViolations: string[] = [];
+    for (const file of files) {
+      const content = fs.readFileSync(file, 'utf8');
+      allViolations.push(...checkFileViolations(file, content));
+    }
+
+    expect(allViolations).toEqual([]);
+  });
+
+  it('catches a controller importing a repository or data-access', () => {
+    const fakeController = path.join(SRC_ROOT, 'presentation', 'controllers', 'bad.controller.ts');
+    const violations = checkFileViolations(
+      fakeController,
+      `import { createPool } from '../../data-access/db.js';\nimport { taskRepo } from '../../task/task.repository.js';`,
+    );
+    expect(violations).toHaveLength(2);
+  });
+
+  it('catches forbidden service-to-service imports (including economy calling any service and challenge calling user)', () => {
+    const badEconomy = path.join(SRC_ROOT, 'economy', 'bad.service.ts');
+    expect(
+      checkFileViolations(badEconomy, `import { recordAlert } from '../reminder/index.js';`),
+    ).toHaveLength(1);
+
+    const badChallenge = path.join(SRC_ROOT, 'challenge', 'bad.service.ts');
+    expect(
+      checkFileViolations(badChallenge, `import { lookupUser } from '../user/index.js';`),
+    ).toHaveLength(1);
+
+    const badInternal = path.join(SRC_ROOT, 'task', 'bad.service.ts');
+    expect(
+      checkFileViolations(badInternal, `import { repo } from '../economy/economy.repository.js';`),
+    ).toHaveLength(1);
+  });
+
+  it('catches a service writing to a table it does not own', () => {
+    const badTask = path.join(SRC_ROOT, 'task', 'task.repository.ts');
+    const violations = checkFileViolations(
+      badTask,
+      `const sql = 'UPDATE wallets SET coins_balance = coins_balance + 10 WHERE user_id = $1';`,
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toMatch(/must not write to table "wallets"/);
+  });
+});

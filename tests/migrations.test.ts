@@ -1,0 +1,202 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Pool } from 'pg';
+import { runMigrations } from '../src/data-access/migrate.js';
+import {
+  assertSafeTestDatabaseUrl,
+  cleanTestTables,
+  createTestPool,
+  resetTestSchema,
+} from './setup/test-db.js';
+
+describe('Test database safety guard', () => {
+  it('refuses when TEST_DATABASE_URL equals DATABASE_URL', () => {
+    expect(() =>
+      assertSafeTestDatabaseUrl(
+        'postgresql://u:p@localhost:5432/studyplatform_test',
+        'postgresql://u:p@localhost:5432/studyplatform_test',
+      ),
+    ).toThrow(/must not equal DATABASE_URL/);
+  });
+
+  it('refuses when database name does not end in _test', () => {
+    expect(() =>
+      assertSafeTestDatabaseUrl(
+        'postgresql://u:p@localhost:5432/studyplatform',
+        'postgresql://u:p@localhost:5432/other',
+      ),
+    ).toThrow(/must end with "_test"/);
+  });
+
+  it('accepts a distinct *_test database URL', () => {
+    expect(
+      assertSafeTestDatabaseUrl(
+        'postgresql://u:p@localhost:5432/studyplatform_test',
+        'postgresql://u:p@localhost:5432/studyplatform',
+      ),
+    ).toBe('postgresql://u:p@localhost:5432/studyplatform_test');
+  });
+});
+
+describe('Migrations and baseline schema (Key Check 1)', () => {
+  let pool: Pool;
+
+  beforeAll(async () => {
+    pool = createTestPool();
+    await resetTestSchema(pool);
+  });
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  it('applies baseline migration on an empty database and skips it on re-run', async () => {
+    const first = await runMigrations(pool);
+    expect(first.applied).toContain('202611250000_baseline.sql');
+    expect(first.skipped).toEqual([]);
+
+    const second = await runMigrations(pool);
+    expect(second.applied).toEqual([]);
+    expect(second.skipped).toContain('202611250000_baseline.sql');
+
+    const tables = await pool.query<{ table_name: string }>(
+      `SELECT table_name
+       FROM information_schema.tables
+       WHERE table_schema = 'public'
+       ORDER BY table_name`,
+    );
+    const names = tables.rows.map((r) => r.table_name);
+    expect(names).toEqual([
+      'economy_transactions',
+      'schema_migrations',
+      'user_profiles',
+      'wallets',
+    ]);
+  });
+
+  describe('Baseline table constraints (ADR-002, ADR-003, ADR-004, ADR-005)', () => {
+    beforeEach(async () => {
+      await cleanTestTables(pool);
+    });
+
+    it('enforces user_profiles columns, nullable display_name, unique auth_subject, and case-insensitive display_name uniqueness', async () => {
+      // Multiple profiles with NULL display_name are allowed before setup
+      const u1 = await pool.query<{ id: string; user_timezone: string }>(
+        `INSERT INTO user_profiles (auth_subject, email) VALUES ('sub-1', 'a@example.com') RETURNING id, user_timezone`,
+      );
+      const u2 = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject, email) VALUES ('sub-2', 'b@example.com') RETURNING id`,
+      );
+      expect(u1.rows[0]?.user_timezone).toBe('UTC');
+      expect(u2.rows[0]?.id).toBeTruthy();
+
+      // Duplicate auth_subject is rejected
+      await expect(
+        pool.query(`INSERT INTO user_profiles (auth_subject) VALUES ('sub-1')`),
+      ).rejects.toThrow();
+
+      // Case-insensitive unique display_name
+      await pool.query(`UPDATE user_profiles SET display_name = 'Alice' WHERE id = $1`, [
+        u1.rows[0]?.id,
+      ]);
+      await expect(
+        pool.query(`UPDATE user_profiles SET display_name = 'aLiCe' WHERE id = $1`, [
+          u2.rows[0]?.id,
+        ]),
+      ).rejects.toThrow();
+    });
+
+    it('enforces wallets CHECK >= 0, generated total_points, last_reset_month NOT NULL, and wallets_rank_idx', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-w1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+
+      // last_reset_month is NOT NULL
+      await expect(
+        pool.query(`INSERT INTO wallets (user_id) VALUES ($1)`, [userId]),
+      ).rejects.toThrow();
+
+      // Insert valid wallet and verify generated total_points
+      const inserted = await pool.query<{ total_points: number }>(
+        `INSERT INTO wallets (user_id, points_balance, reserved_points, coins_balance, last_reset_month)
+         VALUES ($1, 15, 10, 50, '2026-11-01')
+         RETURNING total_points`,
+        [userId],
+      );
+      expect(inserted.rows[0]?.total_points).toBe(25);
+
+      // Negative balances rejected
+      await expect(
+        pool.query(`UPDATE wallets SET points_balance = -1 WHERE user_id = $1`, [userId]),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(`UPDATE wallets SET reserved_points = -1 WHERE user_id = $1`, [userId]),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(`UPDATE wallets SET coins_balance = -1 WHERE user_id = $1`, [userId]),
+      ).rejects.toThrow();
+
+      // wallets_rank_idx exists
+      const idx = await pool.query<{ indexname: string }>(
+        `SELECT indexname FROM pg_indexes WHERE tablename = 'wallets' AND indexname = 'wallets_rank_idx'`,
+      );
+      expect(idx.rows).toHaveLength(1);
+    });
+
+    it('enforces economy_transactions kind CHECK and plain UNIQUE award_key with ON CONFLICT DO NOTHING', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-tx1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+      await pool.query(
+        `INSERT INTO wallets (user_id, last_reset_month) VALUES ($1, '2026-11-01')`,
+        [userId],
+      );
+
+      // Invalid kind rejected
+      await expect(
+        pool.query(
+          `INSERT INTO economy_transactions (user_id, kind, points_delta) VALUES ($1, 'INVALID', 5)`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // Plain ON CONFLICT (award_key) DO NOTHING deduplicates non-null keys
+      const first = await pool.query<{ id: string }>(
+        `INSERT INTO economy_transactions (user_id, kind, points_delta, coins_delta, award_key, ref_type, ref_id)
+         VALUES ($1, 'AWARD', 5, 30, 'task:u1:t1', 'TASK', 't1')
+         ON CONFLICT (award_key) DO NOTHING
+         RETURNING id`,
+        [userId],
+      );
+      expect(first.rows).toHaveLength(1);
+
+      const duplicate = await pool.query<{ id: string }>(
+        `INSERT INTO economy_transactions (user_id, kind, points_delta, coins_delta, award_key)
+         VALUES ($1, 'AWARD', 5, 30, 'task:u1:t1')
+         ON CONFLICT (award_key) DO NOTHING
+         RETURNING id`,
+        [userId],
+      );
+      expect(duplicate.rows).toHaveLength(0);
+
+      // Multiple NULL award_keys are allowed (e.g. escrow rows)
+      await pool.query(
+        `INSERT INTO economy_transactions (user_id, kind, points_delta, reserved_delta)
+         VALUES ($1, 'ESCROW_HOLD', -10, 10)`,
+        [userId],
+      );
+      await pool.query(
+        `INSERT INTO economy_transactions (user_id, kind, points_delta, reserved_delta)
+         VALUES ($1, 'ESCROW_REFUND', 10, -10)`,
+        [userId],
+      );
+
+      const count = await pool.query<{ c: string }>(
+        `SELECT COUNT(*) AS c FROM economy_transactions WHERE user_id = $1`,
+        [userId],
+      );
+      expect(Number(count.rows[0]?.c)).toBe(3);
+    });
+  });
+});
