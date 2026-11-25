@@ -1,2 +1,2 @@
-// Public boundary for ReminderService (implemented in S13).
-export {};
+export type { ReminderService } from './reminder.interface.js';
+export { NoopReminderService } from './reminder.stub.js';
