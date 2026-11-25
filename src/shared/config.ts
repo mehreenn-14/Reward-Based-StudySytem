@@ -61,10 +61,14 @@ export type EmailAdapterMode = 'console' | 'brevo';
 
 export interface AppConfig {
   port: number;
+  appBaseUrl: string;
   databaseUrl: string | undefined;
   testDatabaseUrl: string | undefined;
   authMode: AuthMode;
   cookieSecure: boolean;
+  supabaseUrl: string | undefined;
+  supabaseAnonKey: string | undefined;
+  supabaseServiceRoleKey: string | undefined;
   emailAdapter: EmailAdapterMode;
 }
 
@@ -75,6 +79,11 @@ export function loadEnvFileIfExists(cwd: string = process.cwd()): void {
   }
 }
 
+function nonEmpty(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
 export function getAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const rawPort = env.PORT ?? '3000';
   const port = Number.parseInt(rawPort, 10);
@@ -82,16 +91,21 @@ export function getAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Invalid PORT value: ${rawPort}`);
   }
 
+  const appBaseUrl = (nonEmpty(env.APP_BASE_URL) ?? `http://localhost:${port}`).replace(/\/+$/, '');
   const authMode: AuthMode = env.AUTH_MODE === 'dev' ? 'dev' : 'supabase';
   const emailAdapter: EmailAdapterMode = env.EMAIL_ADAPTER === 'brevo' ? 'brevo' : 'console';
   const cookieSecure = env.COOKIE_SECURE === 'true';
 
   return {
     port,
-    databaseUrl: env.DATABASE_URL,
-    testDatabaseUrl: env.TEST_DATABASE_URL,
+    appBaseUrl,
+    databaseUrl: nonEmpty(env.DATABASE_URL),
+    testDatabaseUrl: nonEmpty(env.TEST_DATABASE_URL),
     authMode,
     cookieSecure,
+    supabaseUrl: nonEmpty(env.SUPABASE_URL)?.replace(/\/+$/, ''),
+    supabaseAnonKey: nonEmpty(env.SUPABASE_ANON_KEY),
+    supabaseServiceRoleKey: nonEmpty(env.SUPABASE_SERVICE_ROLE_KEY),
     emailAdapter,
   };
 }
