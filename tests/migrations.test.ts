@@ -52,11 +52,13 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
   it('applies baseline migration on an empty database and skips it on re-run', async () => {
     const first = await runMigrations(pool);
     expect(first.applied).toContain('202611250000_baseline.sql');
+    expect(first.applied).toContain('202611260000_create_tasks.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
     expect(second.applied).toEqual([]);
     expect(second.skipped).toContain('202611250000_baseline.sql');
+    expect(second.skipped).toContain('202611260000_create_tasks.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -68,6 +70,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(names).toEqual([
       'economy_transactions',
       'schema_migrations',
+      'tasks',
       'user_profiles',
       'wallets',
     ]);
@@ -197,6 +200,61 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         [userId],
       );
       expect(Number(count.rows[0]?.c)).toBe(3);
+    });
+
+    it('enforces tasks columns (DATE target_date, no status column), priority CHECK, and partial open-tasks index (FR-002, FR-003, ADR-003)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-task1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+
+      // Verify columns: no status column, target_date is date
+      const cols = await pool.query<{ column_name: string; data_type: string }>(
+        `SELECT column_name, data_type
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'tasks'
+         ORDER BY column_name`,
+      );
+      const colMap = Object.fromEntries(cols.rows.map((c) => [c.column_name, c.data_type]));
+      expect(Object.keys(colMap)).toEqual([
+        'created_at',
+        'id',
+        'is_completed',
+        'priority',
+        'target_date',
+        'title',
+        'user_id',
+      ]);
+      expect(colMap.target_date).toBe('date');
+      expect(colMap.status).toBeUndefined();
+
+      // Valid insert defaults is_completed to false
+      const inserted = await pool.query<{ is_completed: boolean }>(
+        `INSERT INTO tasks (user_id, title, priority, target_date)
+         VALUES ($1, 'Read ADR-003', 'HIGH', '2026-11-26')
+         RETURNING is_completed`,
+        [userId],
+      );
+      expect(inserted.rows[0]?.is_completed).toBe(false);
+
+      // Invalid priority rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO tasks (user_id, title, priority, target_date)
+           VALUES ($1, 'Bad priority', 'URGENT', '2026-11-26')`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // Partial index on (user_id, target_date) WHERE is_completed = false exists
+      const idx = await pool.query<{ indexname: string; indexdef: string }>(
+        `SELECT indexname, indexdef
+         FROM pg_indexes
+         WHERE tablename = 'tasks' AND indexname = 'tasks_user_target_date_open_idx'`,
+      );
+      expect(idx.rows).toHaveLength(1);
+      expect(idx.rows[0]?.indexdef).toMatch(/\(user_id, target_date\)/);
+      expect(idx.rows[0]?.indexdef).toMatch(/WHERE \(is_completed = false\)/);
     });
   });
 });

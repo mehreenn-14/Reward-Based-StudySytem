@@ -6,6 +6,7 @@ import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.j
 import { NoopReminderService } from './reminder/index.js';
 import { SystemClock } from './shared/clock.js';
 import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
+import { createTaskService } from './task/index.js';
 import { createUserService, SupabaseAuthGateway } from './user/index.js';
 
 loadEnvFileIfExists();
@@ -16,6 +17,7 @@ const clock = new SystemClock();
 // TODO(S4): replace InMemoryEconomyService stub with the real PostgreSQL EconomyService when S4 merges.
 const economyService = new InMemoryEconomyService(clock);
 const reminderService = new NoopReminderService();
+const taskService = createTaskService({ pool, clock });
 
 let userService;
 let jwtVerifier;
@@ -53,6 +55,7 @@ const app = createApp({
   authMode: config.authMode,
   cookieSecure: config.cookieSecure,
   userService,
+  taskService,
   jwtVerifier,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });

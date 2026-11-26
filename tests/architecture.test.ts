@@ -238,6 +238,11 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(
       checkFileViolations(badInternal, `import { repo } from '../economy/economy.repository.js';`),
     ).toHaveLength(1);
+
+    const badTaskCallsUser = path.join(SRC_ROOT, 'task', 'bad-user-call.service.ts');
+    expect(
+      checkFileViolations(badTaskCallsUser, `import { UserService } from '../user/index.js';`),
+    ).toHaveLength(1);
   });
 
   it('catches a service writing to a table it does not own', () => {
