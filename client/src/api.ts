@@ -20,6 +20,12 @@ export interface TaskData {
   createdAt: string;
 }
 
+export interface GoalData {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -50,7 +56,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 async function jsonRequest<T>(
   url: string,
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   body?: unknown,
 ): Promise<T> {
   const init: RequestInit = {
@@ -156,4 +162,21 @@ export function updateTaskTargetDate(taskId: string, targetDate: string): Promis
 
 export function completeTask(taskId: string): Promise<TaskData> {
   return jsonRequest(`/api/tasks/${encodeURIComponent(taskId)}/complete`, 'POST', {});
+}
+
+export async function fetchGoals(): Promise<GoalData[]> {
+  const res = await jsonRequest<{ goals: GoalData[] }>('/api/goals', 'GET');
+  return res.goals;
+}
+
+export function createGoal(input: { text: string }): Promise<GoalData> {
+  return jsonRequest('/api/goals', 'POST', input);
+}
+
+export function updateGoal(goalId: string, input: { text: string }): Promise<GoalData> {
+  return jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'PATCH', input);
+}
+
+export async function deleteGoal(goalId: string): Promise<void> {
+  await jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'DELETE', {});
 }

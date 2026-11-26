@@ -11,10 +11,11 @@ import {
   updatePasswordWithRecovery,
   type ProfileData,
 } from './api';
+import { GoalsPage } from './GoalsPage';
 import { TasksPage } from './TasksPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'tasks' | 'profile';
+type SignedInView = 'tasks' | 'goals' | 'profile';
 
 interface RecoveryLinkParams {
   recoveryToken?: string;
@@ -483,6 +484,13 @@ function SignedInHomePage({
         </button>
         <button
           type="button"
+          onClick={() => setView('goals')}
+          disabled={view === 'goals'}
+        >
+          Goals
+        </button>
+        <button
+          type="button"
           onClick={() => setView('profile')}
           disabled={view === 'profile'}
         >
@@ -492,6 +500,8 @@ function SignedInHomePage({
 
       {view === 'tasks' ? (
         <TasksPage userTimezone={profile.userTimezone} />
+      ) : view === 'goals' ? (
+        <GoalsPage />
       ) : (
         <>
           <section>
