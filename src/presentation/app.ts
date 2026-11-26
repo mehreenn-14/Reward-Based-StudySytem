@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type Router } from 'express';
 import type { AuthMode } from '../shared/config.js';
+import type { TaskService } from '../task/index.js';
 import type { UserService } from '../user/index.js';
 import { createAuthRouter } from './controllers/auth.controller.js';
 import {
@@ -9,6 +10,7 @@ import {
   type HealthChecker,
 } from './controllers/health.controller.js';
 import { createProfileRouter } from './controllers/profile.controller.js';
+import { createTaskRouter } from './controllers/task.controller.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
 import {
   createDevAuthMiddleware,
@@ -23,6 +25,7 @@ export interface AppDependencies {
   authMode: AuthMode;
   cookieSecure?: boolean;
   userService?: UserService;
+  taskService?: TaskService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -52,6 +55,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.userService) {
     apiRouter.use(createProfileRouter(deps.userService));
+  }
+
+  if (deps.taskService) {
+    apiRouter.use('/tasks', createTaskRouter(deps.taskService));
   }
 
   if (deps.mountApiRoutes) {
