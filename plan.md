@@ -1,8 +1,8 @@
-# plan.md — Version 02
+# plan.md — Version 07
 
-**Date:** 2026-11-24 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0 done, S1 next
+**Date:** 2026-11-26 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2, S3 and S8 done; S9/S13/S10 next (A), S4 (B), S5 (C)
 
-plan.md is a living artefact. Every change creates a new saved version (`plan-v03.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
+plan.md is a living artefact. Every change creates a new saved version (`plan-v07.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
 
 ---
 
@@ -40,11 +40,11 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | # | Issue | Handling |
 |---|---|---|
 | 1 | Stage 2 review of the context by the AI agent | **Done 2026-11-24.** Findings and resolutions are in §11 |
-| 2 | The Economy interface contract and its stub | Written in S0 (signatures are in ADR-002) and agreed by all three members before any slice starts |
-| 3 | Library for sending through Brevo, lint and formatting tools | Raise through `AGENTS.md` §10 when needed. (`jose` and `@supabase/supabase-js` are decided, ADR-006) |
-| 4 | Local PostgreSQL install or Docker Compose | Decide in S0 and record in the README |
-| 5 | Brevo sender verification and Supabase project setup must be done before S1 and S13 | Mehreen, on 24 Nov. Brevo validation can take time, so start first |
-| 6 | Supabase email: Brevo as custom SMTP, or email confirmation turned off for the demonstration (ADR-005) | Decide in S0, record in the README. Brevo SMTP is needed if non-team Students must receive recovery emails |
+| 2 | The Economy interface contract and its stub | **Done in S0** (signatures are in ADR-002) and agreed by all three members before any slice starts |
+| 3 | Library for sending through Brevo, lint and formatting tools | Raise through `AGENTS.md` §10 when needed. (`jose` and `@supabase/supabase-js` are decided, ADR-006, and added in S1) |
+| 4 | Local PostgreSQL install or Docker Compose | **Done in S0:** local PostgreSQL installation recorded in the README |
+| 5 | Brevo sender verification and Supabase project setup must be done before S1 and S13 | **Supabase done in S1** (asymmetric `ES256` JWKS verified, redirect URLs configured); Brevo verification needed before S13 |
+| 6 | Supabase email: Brevo as custom SMTP, or email confirmation turned off for the demonstration (ADR-005) | **Decided in S1:** email confirmation turned off in Supabase. Brevo SMTP is needed only if non-team Students must receive recovery emails |
 | 7 | Supabase free projects pause after a week of inactivity | Keep the project active before the demo |
 | 8 | Exact deadline time | Check the D4 brief |
 
@@ -63,13 +63,13 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | ID | Slice (what the Student can do) | Requirements | Lead | Depends on | Mode | Priority | Status |
 |---|---|---|---|---|---|---|---|
 | S0 | Walking skeleton: scaffold; migration runner and baseline migration (`user_profiles`, `wallets`, `economy_transactions`); clock; transaction helper with `tx.afterCommit`; test setup; UI shell; Economy interface and stub; dev auth stub (injects `user_id` and timezone); README choices | ADR-001, ADR-002, ADR-006 | All | none | HITL | 1 | Done |
-| S1 | Sign up, sign in, sign out, password recovery, profile setup (unique display name, timezone), timezone change limited to once per 24 hours | CON-001, BR-017, AC-023 | A | S0 | HITL | 1 | Not started |
-| S2 | Create Tasks (date only); change priority of a Pending Task; change the target date of a not-completed Task | FR-002, FR-003, BR-006, BR-022 | A | S1 | AFK | 1 | Not started |
-| S3 | Complete a Task; see Pending, Completed or Overdue; completed Task cannot be edited | FR-001, FR-012 | A | S2 | HITL | 1 | Not started |
+| S1 | Sign up, sign in, sign out, password recovery, profile setup (unique display name, timezone), timezone change limited to once per 24 hours | CON-001, BR-017, AC-023 | A | S0 | HITL | 1 | Done |
+| S2 | Create Tasks (date only); change priority of a Pending Task; change the target date of a not-completed Task | FR-002, FR-003, BR-006, BR-022 | A | S1 | AFK | 1 | Done |
+| S3 | Complete a Task; see Pending, Completed or Overdue; completed Task cannot be edited | FR-001, FR-012 | A | S2 | HITL | 1 | Done |
 | S4 | Wallet, ledger, Task award; see Points and Coins (`createWallet`, `award`, `spendCoins`, `isProcessed`, guarded reset inside awards) | FR-006 (Tasks), BR-013, BR-014 | B | S0 | HITL | 1 | Not started |
 | S5 | Study timer: start, pause, resume, stop, confirmation and timeout, interruption, midnight split into segments | FR-004, NFR-003, BR-019 | C | S0 (dev auth stub), then S1 | HITL | 1 | Not started |
 | S6 | Studying earns Coins and Points at each pause or stop (per Day, `study_payments`) | FR-006 (study), BR-015 | C | S4, S5 | HITL | 1 | Not started |
-| S8 | Reward Store: create, edit, delete | FR-013, BR-016 | A | S1 | AFK | 1 | Not started |
+| S8 | Reward Store: create, edit, delete | FR-013, BR-016 | A | S1 | AFK | 1 | Done |
 | S9 | Buy a Reward with confirmation, repeat-safe | FR-008, BR-012 | A (Economy check by B) | S4, S8 | HITL | 1 | Not started |
 | S11 | Live leaderboard: top 10 plus own row | FR-007, NFR-004 | B | S4, S1 | HITL | 1 | Not started |
 | S7 | Streaks: set minimum, derived streak | FR-005, BR-005, BR-021 | C | S5 | AFK | 2 | Not started |
@@ -155,6 +155,10 @@ Loop: select slice → load context → refine criteria and tests → choose HIT
 | v01 | 2026-11-24 | First plan, drafted from PRD Revision 3, ADR-001 to ADR-006 and the agreed division of work. |
 | v02 | 2026-11-24 | Stage 2 review recorded (§11). PRD Revision 4, ADR-001 to ADR-005 revision 4, ADR-006 revision 2, `architecture.md` and `AGENTS.md` updated. S0, S1, S2, S3, S5, S6, S7, S12, S13, S14a, S15 scopes and key checks changed; schedule re-ordered with a Thursday feature freeze; cut order set; cross-review rule clarified. |
 | v03 | 2026-11-25 | S0 done: migration runner and baseline, transaction helper with afterCommit, clock, Economy interface and stub (contract confirmed by all three members), dev auth stub, UI shell, tests (25 passing), architecture test. |
+| v04 | 2026-11-25 | S1 done: server-mediated Supabase Auth (`/api/auth/*`) with `@supabase/supabase-js` and `jose` JWKS verification (`ES256` verified), HttpOnly cookies, JSON-only CSRF guard, provisioning + `InMemoryEconomyService` stub wallet creation (`TODO(S4)`), profile setup (unique display name, IANA timezone), 24-hour timezone change (`PATCH /api/profile/timezone`, `timezone_changed_at` migration, `ReminderService` no-op hook), minimal React pages, tests (35 passing) and architecture check updated; recorded in `evidence/S1.md`. |
+| v05 | 2026-11-26 | S2 done (AFK): `tasks` migration (7 columns, `DATE` `target_date`, no `status` column, partial open-tasks index per ADR-003), `TaskService`, `TaskRepository`, typed domain errors, pure derived-status helper (`Completed`/`Pending`/`Overdue` via injected `Clock` and request-context `userTimezone`, no `UserService` or `EconomyService` calls), `/api/tasks` routes (`POST`, `GET` newest target date first, `PATCH` priority/target-date with strict field validation and `404`/`409` rules), minimal React Tasks page, S2 key-check tests and architecture test update (9 test files, 43 passing); recorded in `evidence/S2.md`. |
+| v06 | 2026-11-26 | S3 done (HITL): `POST /api/tasks/:id/complete` (JSON-only, protected, strict empty-body validation), `TaskService.completeTask` opening one transaction (`FOR UPDATE` row lock, ownership and `is_completed` guard, `markCompleted`, atomic `EconomyService.award` with key `task:{user_id}:{task_id}`, `5` Points and `30`/`20`/`10` Coins from `DOMAIN_CONFIG`, full rollback on award failure), `EconomyService` interface wiring keeping `InMemoryEconomyService` stub + `TODO(S4)` in `src/index.ts`, React Tasks page updated with `Pending`/`Overdue`/`Completed` status badges, `Complete` button on not-completed Tasks, and no edit controls on completed Tasks, S3 key-check tests (`tests/s3-complete-task.test.ts`) and `TaskService` architecture checks (10 test files, 52 passing); recorded in `evidence/S3.md`. |
+| v07 | 2026-11-26 | S8 done (AFK): `rewards` migration (`202611261000_create_rewards.sql`, 5 columns: `id`, `user_id`, `title`, `cost INTEGER CHECK (cost >= 10)`, `created_at`; no Task column, no redeemed flag, no purchase history), `src/reward` module (`RewardRepository` private, `RewardService`, `RewardNotFoundError`, public `index.ts`; zero Economy or cross-service calls; technical PostgreSQL `INTEGER` upper bound `2,147,483,647` rejected with `400 VALIDATION_ERROR`), `/api/rewards` routes (`POST`, `GET`, `PATCH /:id`, `DELETE /:id`, protected, JSON-only, unknown fields rejected, `404` for other Students), minimal React Reward Store page (`RewardsPage.tsx` with create, inline edit, confirm-before-delete, linked from signed-in navigation), S8 key-check tests (`tests/s8-rewards.test.ts`), migration tests, and `RewardService` architecture checks (11 test files, 61 passing); recorded in `evidence/S8.md`. |
 
 ## 11. Stage 2 review: findings and resolutions
 

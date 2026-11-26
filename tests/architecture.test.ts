@@ -93,6 +93,20 @@ function extractSqlWrittenTables(source: string): string[] {
   return tables;
 }
 
+function extractSqlReferencedTables(source: string): string[] {
+  const cleaned = stripComments(source);
+  const refRe =
+    /\b(?:FROM|JOIN|INSERT\s+INTO|UPDATE(?:\s+ONLY)?|DELETE\s+FROM(?:\s+ONLY)?|TRUNCATE(?:\s+TABLE)?)\s+(?:public\.)?"?([a-z_][a-z0-9_]*)"?/gi;
+  const tables: string[] = [];
+  for (const match of cleaned.matchAll(refRe)) {
+    const table = match[1]?.toLowerCase();
+    if (table && ALL_DOMAIN_TABLES.has(table)) {
+      tables.push(table);
+    }
+  }
+  return tables;
+}
+
 function resolveRelativeTarget(fromFile: string, specifier: string): string | null {
   if (!specifier.startsWith('.')) {
     return null;
@@ -119,6 +133,15 @@ function checkFileViolations(filePath: string, source: string): string[] {
   const relFile = path.relative(SRC_ROOT, filePath).replace(/\\/g, '/');
   const area = topLevelAreaOf(filePath);
   const imports = extractImportSpecifiers(source);
+
+  // Rule 0: Supabase SDK is encapsulated strictly inside src/user/ (ADR-005, S1)
+  if (area !== 'user') {
+    for (const spec of imports) {
+      if (spec === '@supabase/supabase-js' || spec.startsWith('@supabase/')) {
+        violations.push(`${relFile}: only src/user may import "${spec}"`);
+      }
+    }
+  }
 
   // Rule 1: Presentation never imports repositories, data-access, or pg directly
   if (area === 'presentation') {
@@ -229,6 +252,11 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(
       checkFileViolations(badInternal, `import { repo } from '../economy/economy.repository.js';`),
     ).toHaveLength(1);
+
+    const badTaskCallsUser = path.join(SRC_ROOT, 'task', 'bad-user-call.service.ts');
+    expect(
+      checkFileViolations(badTaskCallsUser, `import { UserService } from '../user/index.js';`),
+    ).toHaveLength(1);
   });
 
   it('catches a service writing to a table it does not own', () => {
@@ -239,5 +267,155 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     );
     expect(violations).toHaveLength(1);
     expect(violations[0]).toMatch(/must not write to table "wallets"/);
+  });
+
+  it('allows UserService to call EconomyService and ReminderService through public index only, and isolates @supabase/supabase-js to src/user', () => {
+    const goodUser = path.join(SRC_ROOT, 'user', 'user.service.ts');
+    expect(
+      checkFileViolations(
+        goodUser,
+        `import type { EconomyService } from '../economy/index.js';\nimport type { ReminderService } from '../reminder/index.js';`,
+      ),
+    ).toEqual([]);
+
+    const badUserInternal = path.join(SRC_ROOT, 'user', 'user.service.ts');
+    expect(
+      checkFileViolations(
+        badUserInternal,
+        `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      ),
+    ).toHaveLength(1);
+
+    const badPresentationSupabase = path.join(
+      SRC_ROOT,
+      'presentation',
+      'controllers',
+      'bad.controller.ts',
+    );
+    expect(
+      checkFileViolations(
+        badPresentationSupabase,
+        `import { createClient } from '@supabase/supabase-js';`,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('enforces TaskService dependency rules: may call only EconomyService via public index and never other disallowed services or economy internals (S3, ADR-001)', () => {
+    const taskServiceFile = path.join(SRC_ROOT, 'task', 'task.service.ts');
+
+    // Allowed: importing EconomyService through public economy/index.js
+    expect(
+      checkFileViolations(
+        taskServiceFile,
+        `import type { EconomyService } from '../economy/index.js';`,
+      ),
+    ).toEqual([]);
+
+    // Forbidden: importing Economy internals (stub, interface file, repository)
+    expect(
+      checkFileViolations(
+        taskServiceFile,
+        `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      ),
+    ).toHaveLength(1);
+
+    // Forbidden: calling UserService, StudyService, RewardService, or ChallengeService
+    for (const forbidden of ['user', 'study', 'reward', 'challenge']) {
+      expect(
+        checkFileViolations(
+          taskServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Actual src/task/* files currently import only economy among all service modules
+    const taskFiles = collectTsFiles(path.join(SRC_ROOT, 'task'));
+    const importedServices = new Set<ServiceModule>();
+    for (const file of taskFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'task') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual(['economy']);
+  });
+
+  it('enforces RewardService dependency rules and exclusive rewards table ownership (S8, ADR-001, FR-013, BR-016)', () => {
+    const rewardServiceFile = path.join(SRC_ROOT, 'reward', 'reward.service.ts');
+
+    // Forbidden: reward module importing task, study, challenge, or user
+    for (const forbidden of ['task', 'study', 'challenge', 'user']) {
+      expect(
+        checkFileViolations(
+          rewardServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: importing economy internals instead of public index
+    expect(
+      checkFileViolations(
+        rewardServiceFile,
+        `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      ),
+    ).toHaveLength(1);
+
+    // Forbidden: any other service or presentation writing to the rewards table
+    for (const other of ['user', 'economy', 'task', 'study', 'challenge', 'reminder']) {
+      const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+      expect(
+        checkFileViolations(badFile, `const sql = 'DELETE FROM rewards WHERE id = $1';`),
+      ).toHaveLength(1);
+    }
+    const badController = path.join(SRC_ROOT, 'presentation', 'controllers', 'reward.controller.ts');
+    expect(
+      checkFileViolations(badController, `const sql = 'INSERT INTO rewards (title) VALUES ($1)';`),
+    ).toHaveLength(1);
+
+    // Actual src/reward/* files in S8 import zero other service modules (no Economy calls until S9)
+    const rewardFiles = collectTsFiles(path.join(SRC_ROOT, 'reward'));
+    expect(rewardFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of rewardFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'reward') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual([]);
+
+    // Only src/reward may touch (read or write) the rewards table anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonRewardTouchers: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'reward') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      if (extractSqlReferencedTables(content).includes('rewards')) {
+        nonRewardTouchers.push(path.relative(SRC_ROOT, file).replace(/\\/g, '/'));
+      }
+    }
+    expect(nonRewardTouchers).toEqual([]);
+
+    // Sanity check that extractSqlReferencedTables detects reads and writes of rewards
+    expect(extractSqlReferencedTables(`SELECT id FROM rewards WHERE user_id = $1`)).toEqual([
+      'rewards',
+    ]);
+    expect(extractSqlReferencedTables(`UPDATE rewards SET cost = 20 WHERE id = $1`)).toEqual([
+      'rewards',
+    ]);
   });
 });

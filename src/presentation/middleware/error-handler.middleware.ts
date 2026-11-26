@@ -15,6 +15,18 @@ export function errorHandlerMiddleware(
     return;
   }
 
+  if (
+    err instanceof SyntaxError &&
+    'status' in err &&
+    (err as SyntaxError & { status?: unknown }).status === 400
+  ) {
+    res.status(400).json({
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid JSON request body',
+    });
+    return;
+  }
+
   res.status(500).json({
     code: 'INTERNAL_ERROR',
     message: 'Internal server error',
