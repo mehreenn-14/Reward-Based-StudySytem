@@ -6,6 +6,7 @@ import type { AuthMode } from '../shared/config.js';
 import type { TaskService } from '../task/index.js';
 import type { UserService } from '../user/index.js';
 import { createAuthRouter } from './controllers/auth.controller.js';
+import { createGoalRouter } from './controllers/goal.controller.js';
 import {
   createHealthController,
   type HealthChecker,
@@ -66,6 +67,7 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.rewardService) {
     apiRouter.use('/rewards', createRewardRouter(deps.rewardService));
+    apiRouter.use('/goals', createGoalRouter(deps.rewardService));
   }
 
   if (deps.mountApiRoutes) {

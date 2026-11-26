@@ -27,6 +27,12 @@ export interface RewardData {
   createdAt: string;
 }
 
+export interface GoalData {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -183,4 +189,21 @@ export function updateReward(
 
 export async function deleteReward(rewardId: string): Promise<void> {
   await jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'DELETE', {});
+}
+
+export async function fetchGoals(): Promise<GoalData[]> {
+  const res = await jsonRequest<{ goals: GoalData[] }>('/api/goals', 'GET');
+  return res.goals;
+}
+
+export function createGoal(input: { text: string }): Promise<GoalData> {
+  return jsonRequest('/api/goals', 'POST', input);
+}
+
+export function updateGoal(goalId: string, input: { text: string }): Promise<GoalData> {
+  return jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'PATCH', input);
+}
+
+export async function deleteGoal(goalId: string): Promise<void> {
+  await jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'DELETE', {});
 }

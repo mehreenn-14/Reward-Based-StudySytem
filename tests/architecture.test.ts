@@ -379,7 +379,7 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
       checkFileViolations(badController, `const sql = 'INSERT INTO rewards (title) VALUES ($1)';`),
     ).toHaveLength(1);
 
-    // Actual src/reward/* files in S8 import zero other service modules (no Economy calls until S9)
+    // Actual src/reward/* files in S8/S10 import zero other service modules (no Economy calls until S9)
     const rewardFiles = collectTsFiles(path.join(SRC_ROOT, 'reward'));
     expect(rewardFiles.length).toBeGreaterThan(0);
     const importedServices = new Set<ServiceModule>();
@@ -417,5 +417,54 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(extractSqlReferencedTables(`UPDATE rewards SET cost = 20 WHERE id = $1`)).toEqual([
       'rewards',
     ]);
+  });
+
+  it('enforces exclusive long_term_goals ownership and zero Economy imports for goals (S10, ADR-001, FR-014, AC-017)', () => {
+    // Forbidden: any other service or presentation writing to long_term_goals
+    for (const other of ['user', 'economy', 'task', 'study', 'challenge', 'reminder']) {
+      const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+      expect(
+        checkFileViolations(badFile, `const sql = 'DELETE FROM long_term_goals WHERE id = $1';`),
+      ).toHaveLength(1);
+    }
+    const badController = path.join(SRC_ROOT, 'presentation', 'controllers', 'goal.controller.ts');
+    expect(
+      checkFileViolations(
+        badController,
+        `const sql = 'INSERT INTO long_term_goals (user_id, text) VALUES ($1, $2)';`,
+      ),
+    ).toHaveLength(1);
+
+    // Goal repository specifically never imports economy or any other service module
+    const goalRepoFile = path.join(SRC_ROOT, 'reward', 'goal.repository.ts');
+    const goalRepoContent = fs.readFileSync(goalRepoFile, 'utf8');
+    for (const spec of extractImportSpecifiers(goalRepoContent)) {
+      const target = resolveRelativeTarget(goalRepoFile, spec);
+      if (!target) continue;
+      const targetArea = topLevelAreaOf(target);
+      expect(isServiceModule(targetArea) && targetArea !== 'reward').toBe(false);
+    }
+
+    // Only src/reward may touch (read or write) long_term_goals anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonRewardTouchers: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'reward') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      if (extractSqlReferencedTables(content).includes('long_term_goals')) {
+        nonRewardTouchers.push(path.relative(SRC_ROOT, file).replace(/\\/g, '/'));
+      }
+    }
+    expect(nonRewardTouchers).toEqual([]);
+
+    // Sanity check that extractSqlReferencedTables detects reads and writes of long_term_goals
+    expect(
+      extractSqlReferencedTables(`SELECT id FROM long_term_goals WHERE user_id = $1`),
+    ).toEqual(['long_term_goals']);
+    expect(
+      extractSqlReferencedTables(`UPDATE long_term_goals SET text = $1 WHERE id = $2`),
+    ).toEqual(['long_term_goals']);
   });
 });

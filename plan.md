@@ -1,8 +1,8 @@
-# plan.md — Version 07
+# plan.md — Version 08
 
-**Date:** 2026-11-26 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2, S3 and S8 done; S9/S13/S10 next (A), S4 (B), S5 (C)
+**Date:** 2026-11-26 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2, S3, S8 and S10 done; S9/S13 next (A), S4 (B), S5 (C)
 
-plan.md is a living artefact. Every change creates a new saved version (`plan-v07.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
+plan.md is a living artefact. Every change creates a new saved version (`plan-v08.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
 
 ---
 
@@ -34,6 +34,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 - Internet access is available for Supabase Auth and Brevo (CON-002).
 - The free plans suit development and the demonstration only (ADR-005).
 - All PRD open questions are closed in Revision 4.
+- Technical abuse-prevention safeguard (not in PRD): Long-Term Goal text is limited to 1–500 trimmed characters (`GOAL_TEXT_MIN_LENGTH = 1`, `GOAL_TEXT_MAX_LENGTH = 500`); PRD FR-014 states "free text" with no upper bound.
 
 **Open issues**
 
@@ -77,7 +78,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | S13 | Email reminders: one-off, daily, rolling queue, retries, expiry, notice, timezone change | FR-011, BR-020 | A | S1 | HITL | 2 | Not started |
 | S14a | Challenges: send (lookup by display name), accept with escrow, reject, cancel, restrictions | FR-010, BR-008 to BR-010, BR-018 | C (Economy check by B) | S1, S4 | HITL | 2 | Not started |
 | S14b | Challenge settlement: winner, tie | BR-010, BR-011 | C (Economy check by B) | S14a | HITL | 2 | Not started |
-| S10 | Long-Term Goals | FR-014 | A | S1 | AFK | 2 | Not started |
+| S10 | Long-Term Goals | FR-014 | A | S1 | AFK | 2 | Done |
 | S15 | Account deletion (integration slice) | AC-024, BR-010 | A | S1, S2, S5, S8, S10, S13, S14a/b | HITL | 3 | Not started |
 | S16 | Final validation, manual, report | NFR-001, CCP, Gate 5 | All | all | n/a | 3 | Not started |
 
@@ -159,6 +160,7 @@ Loop: select slice → load context → refine criteria and tests → choose HIT
 | v05 | 2026-11-26 | S2 done (AFK): `tasks` migration (7 columns, `DATE` `target_date`, no `status` column, partial open-tasks index per ADR-003), `TaskService`, `TaskRepository`, typed domain errors, pure derived-status helper (`Completed`/`Pending`/`Overdue` via injected `Clock` and request-context `userTimezone`, no `UserService` or `EconomyService` calls), `/api/tasks` routes (`POST`, `GET` newest target date first, `PATCH` priority/target-date with strict field validation and `404`/`409` rules), minimal React Tasks page, S2 key-check tests and architecture test update (9 test files, 43 passing); recorded in `evidence/S2.md`. |
 | v06 | 2026-11-26 | S3 done (HITL): `POST /api/tasks/:id/complete` (JSON-only, protected, strict empty-body validation), `TaskService.completeTask` opening one transaction (`FOR UPDATE` row lock, ownership and `is_completed` guard, `markCompleted`, atomic `EconomyService.award` with key `task:{user_id}:{task_id}`, `5` Points and `30`/`20`/`10` Coins from `DOMAIN_CONFIG`, full rollback on award failure), `EconomyService` interface wiring keeping `InMemoryEconomyService` stub + `TODO(S4)` in `src/index.ts`, React Tasks page updated with `Pending`/`Overdue`/`Completed` status badges, `Complete` button on not-completed Tasks, and no edit controls on completed Tasks, S3 key-check tests (`tests/s3-complete-task.test.ts`) and `TaskService` architecture checks (10 test files, 52 passing); recorded in `evidence/S3.md`. |
 | v07 | 2026-11-26 | S8 done (AFK): `rewards` migration (`202611261000_create_rewards.sql`, 5 columns: `id`, `user_id`, `title`, `cost INTEGER CHECK (cost >= 10)`, `created_at`; no Task column, no redeemed flag, no purchase history), `src/reward` module (`RewardRepository` private, `RewardService`, `RewardNotFoundError`, public `index.ts`; zero Economy or cross-service calls; technical PostgreSQL `INTEGER` upper bound `2,147,483,647` rejected with `400 VALIDATION_ERROR`), `/api/rewards` routes (`POST`, `GET`, `PATCH /:id`, `DELETE /:id`, protected, JSON-only, unknown fields rejected, `404` for other Students), minimal React Reward Store page (`RewardsPage.tsx` with create, inline edit, confirm-before-delete, linked from signed-in navigation), S8 key-check tests (`tests/s8-rewards.test.ts`), migration tests, and `RewardService` architecture checks (11 test files, 61 passing); recorded in `evidence/S8.md`. |
+| v08 | 2026-11-26 | S10 done (AFK, integrated with S8): `long_term_goals` migration (`202611261100_create_long_term_goals.sql`, 4 columns: `id`, `user_id`, `text` with trimmed 1–500 `CHECK`, `created_at`; no completion, Points, Coins, Task, or Reward columns), technical 500-character upper bound assumption recorded in §3 and `DOMAIN_CONFIG`, `src/reward` goals module (`GoalRepository` private, `RewardService` goal CRUD alongside S8 Reward Store methods, `GoalNotFoundError`, public `index.ts`; zero Economy or cross-service imports), `/api/goals` routes (`POST`, `GET` newest first, `PATCH /:id`, `DELETE /:id`, protected, JSON-only, unknown fields rejected, `404` for other Students), minimal React Long-Term Goals page (`GoalsPage.tsx` with create, inline edit, confirm-before-delete, linked from signed-in navigation), S10 key-check tests (`tests/s10-goals.test.ts`, asserting wallet and `economy_transactions` invariance), migration tests, and `RewardService` / `long_term_goals` architecture checks; recorded in `evidence/S10.md`. |
 
 ## 11. Stage 2 review: findings and resolutions
 
