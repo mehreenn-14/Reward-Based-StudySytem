@@ -53,12 +53,14 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     const first = await runMigrations(pool);
     expect(first.applied).toContain('202611250000_baseline.sql');
     expect(first.applied).toContain('202611260000_create_tasks.sql');
+    expect(first.applied).toContain('202611261000_create_rewards.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
     expect(second.applied).toEqual([]);
     expect(second.skipped).toContain('202611250000_baseline.sql');
     expect(second.skipped).toContain('202611260000_create_tasks.sql');
+    expect(second.skipped).toContain('202611261000_create_rewards.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -69,6 +71,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     const names = tables.rows.map((r) => r.table_name);
     expect(names).toEqual([
       'economy_transactions',
+      'rewards',
       'schema_migrations',
       'tasks',
       'user_profiles',
@@ -255,6 +258,52 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       expect(idx.rows).toHaveLength(1);
       expect(idx.rows[0]?.indexdef).toMatch(/\(user_id, target_date\)/);
       expect(idx.rows[0]?.indexdef).toMatch(/WHERE \(is_completed = false\)/);
+    });
+
+    it('enforces rewards columns (no Task column, no redeemed flag), title CHECK, and cost >= 10 CHECK (FR-013, BR-016, ADR-001)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-reward1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+
+      const cols = await pool.query<{ column_name: string; data_type: string }>(
+        `SELECT column_name, data_type
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'rewards'
+         ORDER BY column_name`,
+      );
+      const colMap = Object.fromEntries(cols.rows.map((c) => [c.column_name, c.data_type]));
+      expect(Object.keys(colMap)).toEqual(['cost', 'created_at', 'id', 'title', 'user_id']);
+      expect(colMap.cost).toBe('integer');
+      expect(colMap.task_id).toBeUndefined();
+      expect(colMap.redeemed).toBeUndefined();
+
+      // Cost of 10 accepted
+      const inserted = await pool.query<{ cost: number }>(
+        `INSERT INTO rewards (user_id, title, cost)
+         VALUES ($1, 'Coffee break', 10)
+         RETURNING cost`,
+        [userId],
+      );
+      expect(inserted.rows[0]?.cost).toBe(10);
+
+      // Cost of 9 rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO rewards (user_id, title, cost)
+           VALUES ($1, 'Too cheap', 9)`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // Empty/whitespace title rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO rewards (user_id, title, cost)
+           VALUES ($1, '   ', 10)`,
+          [userId],
+        ),
+      ).rejects.toThrow();
     });
   });
 });
