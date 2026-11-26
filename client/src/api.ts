@@ -20,6 +20,13 @@ export interface TaskData {
   createdAt: string;
 }
 
+export interface RewardData {
+  id: string;
+  title: string;
+  cost: number;
+  createdAt: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -50,7 +57,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 async function jsonRequest<T>(
   url: string,
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   body?: unknown,
 ): Promise<T> {
   const init: RequestInit = {
@@ -156,4 +163,24 @@ export function updateTaskTargetDate(taskId: string, targetDate: string): Promis
 
 export function completeTask(taskId: string): Promise<TaskData> {
   return jsonRequest(`/api/tasks/${encodeURIComponent(taskId)}/complete`, 'POST', {});
+}
+
+export async function fetchRewards(): Promise<RewardData[]> {
+  const res = await jsonRequest<{ rewards: RewardData[] }>('/api/rewards', 'GET');
+  return res.rewards;
+}
+
+export function createReward(input: { title: string; cost: number }): Promise<RewardData> {
+  return jsonRequest('/api/rewards', 'POST', input);
+}
+
+export function updateReward(
+  rewardId: string,
+  input: { title?: string; cost?: number },
+): Promise<RewardData> {
+  return jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'PATCH', input);
+}
+
+export async function deleteReward(rewardId: string): Promise<void> {
+  await jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'DELETE', {});
 }
