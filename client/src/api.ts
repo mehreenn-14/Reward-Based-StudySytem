@@ -20,6 +20,13 @@ export interface TaskData {
   createdAt: string;
 }
 
+export interface RewardData {
+  id: string;
+  title: string;
+  cost: number;
+  createdAt: string;
+}
+
 export interface GoalData {
   id: string;
   text: string;
@@ -162,6 +169,26 @@ export function updateTaskTargetDate(taskId: string, targetDate: string): Promis
 
 export function completeTask(taskId: string): Promise<TaskData> {
   return jsonRequest(`/api/tasks/${encodeURIComponent(taskId)}/complete`, 'POST', {});
+}
+
+export async function fetchRewards(): Promise<RewardData[]> {
+  const res = await jsonRequest<{ rewards: RewardData[] }>('/api/rewards', 'GET');
+  return res.rewards;
+}
+
+export function createReward(input: { title: string; cost: number }): Promise<RewardData> {
+  return jsonRequest('/api/rewards', 'POST', input);
+}
+
+export function updateReward(
+  rewardId: string,
+  input: { title?: string; cost?: number },
+): Promise<RewardData> {
+  return jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'PATCH', input);
+}
+
+export async function deleteReward(rewardId: string): Promise<void> {
+  await jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'DELETE', {});
 }
 
 export async function fetchGoals(): Promise<GoalData[]> {

@@ -12,6 +12,7 @@ import {
   type HealthChecker,
 } from './controllers/health.controller.js';
 import { createProfileRouter } from './controllers/profile.controller.js';
+import { createRewardRouter } from './controllers/reward.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
 import {
@@ -65,6 +66,7 @@ export function createApp(deps: AppDependencies): Express {
   }
 
   if (deps.rewardService) {
+    apiRouter.use('/rewards', createRewardRouter(deps.rewardService));
     apiRouter.use('/goals', createGoalRouter(deps.rewardService));
   }
 
