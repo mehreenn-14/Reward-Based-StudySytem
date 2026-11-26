@@ -1,0 +1,167 @@
+import type { Tx } from '../shared/types.js';
+
+/**
+ * Data access for EconomyService (ADR-001, ADR-002, ADR-003).
+ * The only SQL in the economy module. It writes only `wallets` and `economy_transactions`.
+ * Every function runs on the transaction handle opened by the orchestrating service.
+ */
+
+export type LedgerKind =
+  | 'AWARD'
+  | 'REDEEM'
+  | 'ESCROW_HOLD'
+  | 'ESCROW_PAYOUT'
+  | 'ESCROW_REFUND'
+  | 'MONTHLY_RESET';
+
+export interface LockedWallet {
+  pointsBalance: number;
+  reservedPoints: number;
+  coinsBalance: number;
+  /** True when last_reset_month is before the month start passed to lockWallet (UTC League Month). */
+  isStale: boolean;
+}
+
+export interface LedgerRowInput {
+  userId: string;
+  kind: LedgerKind;
+  pointsDelta: number;
+  reservedDelta: number;
+  coinsDelta: number;
+  key: string;
+  refType: string | null;
+  refId: string | null;
+  createdAt: Date;
+}
+
+/** Creates the wallet once; a second call for the same user changes nothing. */
+export async function insertWallet(tx: Tx, userId: string, monthStart: string): Promise<void> {
+  await tx.query(
+    `INSERT INTO wallets (user_id, last_reset_month)
+     VALUES ($1, $2::date)
+     ON CONFLICT (user_id) DO NOTHING`,
+    [userId, monthStart],
+  );
+}
+
+/**
+ * Locks the wallet row until the transaction ends and returns its balances.
+ * Returns null when the wallet does not exist.
+ */
+export async function lockWallet(
+  tx: Tx,
+  userId: string,
+  monthStart: string,
+): Promise<LockedWallet | null> {
+  const { rows } = await tx.query<{
+    points_balance: number;
+    reserved_points: number;
+    coins_balance: number;
+    is_stale: boolean;
+  }>(
+    `SELECT points_balance, reserved_points, coins_balance,
+            (last_reset_month < $2::date) AS is_stale
+     FROM wallets
+     WHERE user_id = $1
+     FOR UPDATE`,
+    [userId, monthStart],
+  );
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+  return {
+    pointsBalance: row.points_balance,
+    reservedPoints: row.reserved_points,
+    coinsBalance: row.coins_balance,
+    isStale: row.is_stale,
+  };
+}
+
+/**
+ * Single-wallet form of the monthly reset (ADR-003). The caller holds the wallet lock and has
+ * checked that the wallet is stale and holds no staked Points. Records the old balance as a
+ * negative ledger delta and never touches coins_balance.
+ */
+export async function resetWalletPoints(
+  tx: Tx,
+  userId: string,
+  monthStart: string,
+  oldPoints: number,
+  createdAt: Date,
+): Promise<void> {
+  await tx.query(
+    `INSERT INTO economy_transactions (user_id, kind, points_delta, award_key, created_at)
+     VALUES ($1, 'MONTHLY_RESET', $2, $3, $4)`,
+    [userId, oldPoints === 0 ? 0 : -oldPoints, `reset:${userId}:${monthStart}`, createdAt],
+  );
+  await tx.query(
+    `UPDATE wallets
+     SET points_balance = 0, last_reset_month = $2::date
+     WHERE user_id = $1`,
+    [userId, monthStart],
+  );
+}
+
+/** True when a ledger row with this award_key (award, purchase or reset key) already exists. */
+export async function ledgerKeyExists(tx: Tx, key: string): Promise<boolean> {
+  const { rows } = await tx.query(
+    `SELECT 1 FROM economy_transactions WHERE award_key = $1`,
+    [key],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Inserts one ledger row keyed by award_key. Returns false when the key already exists,
+ * in which case nothing was inserted (ADR-002: ON CONFLICT (award_key) DO NOTHING).
+ */
+export async function insertLedgerRow(tx: Tx, row: LedgerRowInput): Promise<boolean> {
+  const { rows } = await tx.query<{ id: string }>(
+    `INSERT INTO economy_transactions
+       (user_id, kind, points_delta, reserved_delta, coins_delta, award_key, ref_type, ref_id, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (award_key) DO NOTHING
+     RETURNING id`,
+    [
+      row.userId,
+      row.kind,
+      row.pointsDelta,
+      row.reservedDelta,
+      row.coinsDelta,
+      row.key,
+      row.refType,
+      row.refId,
+      row.createdAt,
+    ],
+  );
+  return rows.length > 0;
+}
+
+/** Adds Points and Coins to the wallet. Only called after a ledger row was inserted. */
+export async function creditWallet(
+  tx: Tx,
+  userId: string,
+  points: number,
+  coins: number,
+): Promise<void> {
+  await tx.query(
+    `UPDATE wallets
+     SET points_balance = points_balance + $2,
+         coins_balance  = coins_balance  + $3
+     WHERE user_id = $1`,
+    [userId, points, coins],
+  );
+}
+
+/** Conditional Coin deduction (ADR-002 ASR 3). Returns false when the balance is too low. */
+export async function debitCoins(tx: Tx, userId: string, coins: number): Promise<boolean> {
+  const { rows } = await tx.query(
+    `UPDATE wallets
+     SET coins_balance = coins_balance - $2
+     WHERE user_id = $1 AND coins_balance >= $2
+     RETURNING user_id`,
+    [userId, coins],
+  );
+  return rows.length > 0;
+}
