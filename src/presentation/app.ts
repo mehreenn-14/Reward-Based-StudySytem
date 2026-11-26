@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type Router } from 'express';
+import type { RewardService } from '../reward/index.js';
 import type { AuthMode } from '../shared/config.js';
 import type { TaskService } from '../task/index.js';
 import type { UserService } from '../user/index.js';
 import { createAuthRouter } from './controllers/auth.controller.js';
+import { createGoalRouter } from './controllers/goal.controller.js';
 import {
   createHealthController,
   type HealthChecker,
@@ -26,6 +28,7 @@ export interface AppDependencies {
   cookieSecure?: boolean;
   userService?: UserService;
   taskService?: TaskService;
+  rewardService?: RewardService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -59,6 +62,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.taskService) {
     apiRouter.use('/tasks', createTaskRouter(deps.taskService));
+  }
+
+  if (deps.rewardService) {
+    apiRouter.use('/goals', createGoalRouter(deps.rewardService));
   }
 
   if (deps.mountApiRoutes) {

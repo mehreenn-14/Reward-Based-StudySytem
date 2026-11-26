@@ -4,6 +4,7 @@ import { InMemoryEconomyService } from './economy/index.js';
 import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
 import { NoopReminderService } from './reminder/index.js';
+import { createRewardService } from './reward/index.js';
 import { SystemClock } from './shared/clock.js';
 import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
 import { createTaskService } from './task/index.js';
@@ -18,6 +19,7 @@ const clock = new SystemClock();
 const economyService = new InMemoryEconomyService(clock);
 const reminderService = new NoopReminderService();
 const taskService = createTaskService({ pool, economyService, clock });
+const rewardService = createRewardService({ pool });
 
 let userService;
 let jwtVerifier;
@@ -56,6 +58,7 @@ const app = createApp({
   cookieSecure: config.cookieSecure,
   userService,
   taskService,
+  rewardService,
   jwtVerifier,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });
