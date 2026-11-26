@@ -53,12 +53,14 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     const first = await runMigrations(pool);
     expect(first.applied).toContain('202611250000_baseline.sql');
     expect(first.applied).toContain('202611260000_create_tasks.sql');
+    expect(first.applied).toContain('202611261100_create_long_term_goals.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
     expect(second.applied).toEqual([]);
     expect(second.skipped).toContain('202611250000_baseline.sql');
     expect(second.skipped).toContain('202611260000_create_tasks.sql');
+    expect(second.skipped).toContain('202611261100_create_long_term_goals.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -69,6 +71,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     const names = tables.rows.map((r) => r.table_name);
     expect(names).toEqual([
       'economy_transactions',
+      'long_term_goals',
       'schema_migrations',
       'tasks',
       'user_profiles',
@@ -255,6 +258,52 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       expect(idx.rows).toHaveLength(1);
       expect(idx.rows[0]?.indexdef).toMatch(/\(user_id, target_date\)/);
       expect(idx.rows[0]?.indexdef).toMatch(/WHERE \(is_completed = false\)/);
+    });
+
+    it('enforces long_term_goals columns (no completion, Points, or Coins columns) and text CHECK (FR-014, AC-017, ADR-001)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-goal1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+
+      const cols = await pool.query<{ column_name: string; data_type: string }>(
+        `SELECT column_name, data_type
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'long_term_goals'
+         ORDER BY column_name`,
+      );
+      const colMap = Object.fromEntries(cols.rows.map((c) => [c.column_name, c.data_type]));
+      expect(Object.keys(colMap)).toEqual(['created_at', 'id', 'text', 'user_id']);
+      expect(colMap.id).toBe('uuid');
+      expect(colMap.user_id).toBe('uuid');
+      expect(colMap.text).toBe('text');
+      expect(colMap.created_at).toBe('timestamp with time zone');
+
+      // Valid 500-char text succeeds
+      const inserted = await pool.query<{ id: string }>(
+        `INSERT INTO long_term_goals (user_id, text) VALUES ($1, $2) RETURNING id`,
+        [userId, 'a'.repeat(500)],
+      );
+      expect(inserted.rows).toHaveLength(1);
+
+      // Whitespace-only or 501-char text rejected by CHECK
+      await expect(
+        pool.query(`INSERT INTO long_term_goals (user_id, text) VALUES ($1, '   ')`, [userId]),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(`INSERT INTO long_term_goals (user_id, text) VALUES ($1, $2)`, [
+          userId,
+          'b'.repeat(501),
+        ]),
+      ).rejects.toThrow();
+
+      // Index on (user_id, created_at DESC, id DESC) exists
+      const idx = await pool.query<{ indexname: string }>(
+        `SELECT indexname
+         FROM pg_indexes
+         WHERE tablename = 'long_term_goals' AND indexname = 'long_term_goals_user_created_idx'`,
+      );
+      expect(idx.rows).toHaveLength(1);
     });
   });
 });

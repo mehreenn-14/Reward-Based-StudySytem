@@ -21,11 +21,14 @@ export const DOMAIN_CONFIG = {
   // Reward Store (BR-016)
   REWARD_MIN_COST_COINS: 10,
 
-  // Text length bounds (FR-002, BR-016, BR-017, BR-020)
+  // Text length bounds (FR-002, FR-014, BR-016, BR-017, BR-020)
   TASK_TITLE_MIN_LENGTH: 1,
   TASK_TITLE_MAX_LENGTH: 100,
   REWARD_TITLE_MIN_LENGTH: 1,
   REWARD_TITLE_MAX_LENGTH: 100,
+  // Technical safeguard (PRD FR-014 specifies "free text" with no stated upper limit)
+  GOAL_TEXT_MIN_LENGTH: 1,
+  GOAL_TEXT_MAX_LENGTH: 500,
   DISPLAY_NAME_MIN_LENGTH: 3,
   DISPLAY_NAME_MAX_LENGTH: 20,
   REMINDER_MESSAGE_MIN_LENGTH: 1,
