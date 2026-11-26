@@ -11,8 +11,10 @@ import {
   updatePasswordWithRecovery,
   type ProfileData,
 } from './api';
+import { TasksPage } from './TasksPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
+type SignedInView = 'tasks' | 'profile';
 
 interface RecoveryLinkParams {
   recoveryToken?: string;
@@ -436,6 +438,7 @@ function SignedInHomePage({
   onUpdated: (updated: ProfileData) => void;
   onSignOut: () => Promise<void>;
 }) {
+  const [view, setView] = useState<SignedInView>('tasks');
   const [timezone, setTimezone] = useState(profile.userTimezone);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -470,47 +473,70 @@ function SignedInHomePage({
         </button>
       </header>
 
-      <section>
-        <h2>Profile</h2>
-        <p>
-          Display name: <strong>{profile.displayName}</strong>
-        </p>
-        <p>
-          Email: <strong>{profile.email}</strong>
-        </p>
-        <p>
-          Current timezone: <strong>{profile.userTimezone}</strong>
-        </p>
-        {profile.timezoneChangedAt && (
-          <p>Last timezone change (UTC): {profile.timezoneChangedAt}</p>
-        )}
-      </section>
+      <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+        <button
+          type="button"
+          onClick={() => setView('tasks')}
+          disabled={view === 'tasks'}
+        >
+          Tasks
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('profile')}
+          disabled={view === 'profile'}
+        >
+          Profile
+        </button>
+      </nav>
 
-      <section>
-        <h3>Change Timezone</h3>
-        <p>Timezone can be changed at most once every 24 hours.</p>
-        {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-        {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
-        <form onSubmit={(e) => void handleTimezoneChange(e)}>
-          <label style={fieldStyle}>
-            New timezone
-            <select
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              style={inputStyle}
-            >
-              {timezones.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" disabled={submitting}>
-            {submitting ? 'Updating...' : 'Update timezone'}
-          </button>
-        </form>
-      </section>
+      {view === 'tasks' ? (
+        <TasksPage userTimezone={profile.userTimezone} />
+      ) : (
+        <>
+          <section>
+            <h2>Profile</h2>
+            <p>
+              Display name: <strong>{profile.displayName}</strong>
+            </p>
+            <p>
+              Email: <strong>{profile.email}</strong>
+            </p>
+            <p>
+              Current timezone: <strong>{profile.userTimezone}</strong>
+            </p>
+            {profile.timezoneChangedAt && (
+              <p>Last timezone change (UTC): {profile.timezoneChangedAt}</p>
+            )}
+          </section>
+
+          <section>
+            <h3>Change Timezone</h3>
+            <p>Timezone can be changed at most once every 24 hours.</p>
+            {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
+            {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
+            <form onSubmit={(e) => void handleTimezoneChange(e)}>
+              <label style={fieldStyle}>
+                New timezone
+                <select
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  style={inputStyle}
+                >
+                  {timezones.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {tz}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" disabled={submitting}>
+                {submitting ? 'Updating...' : 'Update timezone'}
+              </button>
+            </form>
+          </section>
+        </>
+      )}
     </main>
   );
 }

@@ -7,6 +7,19 @@ export interface ProfileData {
   timezoneChangedAt: string | null;
 }
 
+export type TaskPriority = 'HIGH' | 'MEDIUM' | 'LOW';
+export type TaskStatus = 'Completed' | 'Pending' | 'Overdue';
+
+export interface TaskData {
+  id: string;
+  title: string;
+  priority: TaskPriority;
+  targetDate: string;
+  isCompleted: boolean;
+  status: TaskStatus;
+  createdAt: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -116,4 +129,27 @@ export function completeProfileSetup(
 
 export function changeTimezone(timezone: string): Promise<ProfileData> {
   return jsonRequest('/api/profile/timezone', 'PATCH', { timezone });
+}
+
+export async function fetchTasks(): Promise<TaskData[]> {
+  const res = await jsonRequest<{ tasks: TaskData[] }>('/api/tasks', 'GET');
+  return res.tasks;
+}
+
+export function createTask(input: {
+  title: string;
+  targetDate: string;
+  priority: TaskPriority;
+}): Promise<TaskData> {
+  return jsonRequest('/api/tasks', 'POST', input);
+}
+
+export function updateTaskPriority(taskId: string, priority: TaskPriority): Promise<TaskData> {
+  return jsonRequest(`/api/tasks/${encodeURIComponent(taskId)}/priority`, 'PATCH', { priority });
+}
+
+export function updateTaskTargetDate(taskId: string, targetDate: string): Promise<TaskData> {
+  return jsonRequest(`/api/tasks/${encodeURIComponent(taskId)}/target-date`, 'PATCH', {
+    targetDate,
+  });
 }
