@@ -96,7 +96,7 @@ describe('S2 Tasks API and Key Checks (FR-002, FR-003, BR-002, BR-003, BR-006, B
       clock,
       appBaseUrl: 'http://localhost:5173',
     });
-    const taskService = createTaskService({ pool, clock });
+    const taskService = createTaskService({ pool, economyService, clock });
     const jwtVerifier = createLocalJoseJwtVerifier({
       jwks: authGateway.getJwks(),
       issuer: authGateway.issuer,

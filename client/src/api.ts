@@ -153,3 +153,7 @@ export function updateTaskTargetDate(taskId: string, targetDate: string): Promis
     targetDate,
   });
 }
+
+export function completeTask(taskId: string): Promise<TaskData> {
+  return jsonRequest(`/api/tasks/${encodeURIComponent(taskId)}/complete`, 'POST', {});
+}

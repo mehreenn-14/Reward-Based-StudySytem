@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { createTransactionManager } from '../data-access/tx.js';
+import type { EconomyService } from '../economy/index.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import { TaskRepository } from './task.repository.js';
 import { TaskService } from './task.service.js';
@@ -26,6 +27,7 @@ export {
 
 export interface CreateTaskServiceOptions {
   pool: Pool;
+  economyService: EconomyService;
   clock?: Clock;
 }
 
@@ -38,6 +40,7 @@ export function createTaskService(options: CreateTaskServiceOptions): TaskServic
   return new TaskService({
     txManager,
     taskRepository,
+    economyService: options.economyService,
     clock: options.clock ?? new SystemClock(),
   });
 }

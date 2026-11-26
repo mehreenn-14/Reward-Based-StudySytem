@@ -17,7 +17,7 @@ const clock = new SystemClock();
 // TODO(S4): replace InMemoryEconomyService stub with the real PostgreSQL EconomyService when S4 merges.
 const economyService = new InMemoryEconomyService(clock);
 const reminderService = new NoopReminderService();
-const taskService = createTaskService({ pool, clock });
+const taskService = createTaskService({ pool, economyService, clock });
 
 let userService;
 let jwtVerifier;

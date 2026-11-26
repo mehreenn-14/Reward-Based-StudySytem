@@ -71,11 +71,12 @@ function toTaskResponse(task: Task) {
 }
 
 /**
- * Task routes (FR-002, FR-003, BR-006, BR-014, BR-022, ADR-001, ADR-003):
+ * Task routes (FR-001, FR-002, FR-003, FR-006, FR-012, BR-006, BR-013, BR-014, BR-022, ADR-001, ADR-002, ADR-003):
  * POST  /api/tasks
  * GET   /api/tasks
  * PATCH /api/tasks/:id/priority
  * PATCH /api/tasks/:id/target-date
+ * POST  /api/tasks/:id/complete
  *
  * Protected by the S1 auth middleware and requireJsonMiddleware.
  * Passes userId and userTimezone from req.context into TaskService as explicit parameters.
@@ -138,6 +139,18 @@ export function createTaskRouter(taskService: TaskService): Router {
       targetDate,
     );
     res.status(200).json(toTaskResponse(updated));
+  });
+
+  router.post('/:id/complete', async (req: Request, res: Response) => {
+    const ctx = requireContext(req);
+    const taskId = readTaskIdParam(req);
+    if (req.body !== undefined) {
+      const body = readBodyObject(req);
+      assertAllowedFields(body, []);
+    }
+
+    const completed = await taskService.completeTask(ctx.userId, ctx.userTimezone, taskId);
+    res.status(200).json(toTaskResponse(completed));
   });
 
   return router;

@@ -1,8 +1,8 @@
-# plan.md — Version 05
+# plan.md — Version 06
 
-**Date:** 2026-11-26 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1 and S2 done; S3 next (A), S4 (B), S5 (C)
+**Date:** 2026-11-26 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2 and S3 done; S8 next (A), S4 (B), S5 (C)
 
-plan.md is a living artefact. Every change creates a new saved version (`plan-v05.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
+plan.md is a living artefact. Every change creates a new saved version (`plan-v06.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
 
 ---
 
@@ -65,7 +65,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | S0 | Walking skeleton: scaffold; migration runner and baseline migration (`user_profiles`, `wallets`, `economy_transactions`); clock; transaction helper with `tx.afterCommit`; test setup; UI shell; Economy interface and stub; dev auth stub (injects `user_id` and timezone); README choices | ADR-001, ADR-002, ADR-006 | All | none | HITL | 1 | Done |
 | S1 | Sign up, sign in, sign out, password recovery, profile setup (unique display name, timezone), timezone change limited to once per 24 hours | CON-001, BR-017, AC-023 | A | S0 | HITL | 1 | Done |
 | S2 | Create Tasks (date only); change priority of a Pending Task; change the target date of a not-completed Task | FR-002, FR-003, BR-006, BR-022 | A | S1 | AFK | 1 | Done |
-| S3 | Complete a Task; see Pending, Completed or Overdue; completed Task cannot be edited | FR-001, FR-012 | A | S2 | HITL | 1 | Not started |
+| S3 | Complete a Task; see Pending, Completed or Overdue; completed Task cannot be edited | FR-001, FR-012 | A | S2 | HITL | 1 | Done |
 | S4 | Wallet, ledger, Task award; see Points and Coins (`createWallet`, `award`, `spendCoins`, `isProcessed`, guarded reset inside awards) | FR-006 (Tasks), BR-013, BR-014 | B | S0 | HITL | 1 | Not started |
 | S5 | Study timer: start, pause, resume, stop, confirmation and timeout, interruption, midnight split into segments | FR-004, NFR-003, BR-019 | C | S0 (dev auth stub), then S1 | HITL | 1 | Not started |
 | S6 | Studying earns Coins and Points at each pause or stop (per Day, `study_payments`) | FR-006 (study), BR-015 | C | S4, S5 | HITL | 1 | Not started |
@@ -157,6 +157,7 @@ Loop: select slice → load context → refine criteria and tests → choose HIT
 | v03 | 2026-11-25 | S0 done: migration runner and baseline, transaction helper with afterCommit, clock, Economy interface and stub (contract confirmed by all three members), dev auth stub, UI shell, tests (25 passing), architecture test. |
 | v04 | 2026-11-25 | S1 done: server-mediated Supabase Auth (`/api/auth/*`) with `@supabase/supabase-js` and `jose` JWKS verification (`ES256` verified), HttpOnly cookies, JSON-only CSRF guard, provisioning + `InMemoryEconomyService` stub wallet creation (`TODO(S4)`), profile setup (unique display name, IANA timezone), 24-hour timezone change (`PATCH /api/profile/timezone`, `timezone_changed_at` migration, `ReminderService` no-op hook), minimal React pages, tests (35 passing) and architecture check updated; recorded in `evidence/S1.md`. |
 | v05 | 2026-11-26 | S2 done (AFK): `tasks` migration (7 columns, `DATE` `target_date`, no `status` column, partial open-tasks index per ADR-003), `TaskService`, `TaskRepository`, typed domain errors, pure derived-status helper (`Completed`/`Pending`/`Overdue` via injected `Clock` and request-context `userTimezone`, no `UserService` or `EconomyService` calls), `/api/tasks` routes (`POST`, `GET` newest target date first, `PATCH` priority/target-date with strict field validation and `404`/`409` rules), minimal React Tasks page, S2 key-check tests and architecture test update (9 test files, 43 passing); recorded in `evidence/S2.md`. |
+| v06 | 2026-11-26 | S3 done (HITL): `POST /api/tasks/:id/complete` (JSON-only, protected, strict empty-body validation), `TaskService.completeTask` opening one transaction (`FOR UPDATE` row lock, ownership and `is_completed` guard, `markCompleted`, atomic `EconomyService.award` with key `task:{user_id}:{task_id}`, `5` Points and `30`/`20`/`10` Coins from `DOMAIN_CONFIG`, full rollback on award failure), `EconomyService` interface wiring keeping `InMemoryEconomyService` stub + `TODO(S4)` in `src/index.ts`, React Tasks page updated with `Pending`/`Overdue`/`Completed` status badges, `Complete` button on not-completed Tasks, and no edit controls on completed Tasks, S3 key-check tests (`tests/s3-complete-task.test.ts`) and `TaskService` architecture checks (10 test files, 52 passing); recorded in `evidence/S3.md`. |
 
 ## 11. Stage 2 review: findings and resolutions
 
