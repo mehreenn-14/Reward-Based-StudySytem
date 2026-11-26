@@ -93,6 +93,20 @@ function extractSqlWrittenTables(source: string): string[] {
   return tables;
 }
 
+function extractSqlReferencedTables(source: string): string[] {
+  const cleaned = stripComments(source);
+  const refRe =
+    /\b(?:FROM|JOIN|INSERT\s+INTO|UPDATE(?:\s+ONLY)?|DELETE\s+FROM(?:\s+ONLY)?|TRUNCATE(?:\s+TABLE)?)\s+(?:public\.)?"?([a-z_][a-z0-9_]*)"?/gi;
+  const tables: string[] = [];
+  for (const match of cleaned.matchAll(refRe)) {
+    const table = match[1]?.toLowerCase();
+    if (table && ALL_DOMAIN_TABLES.has(table)) {
+      tables.push(table);
+    }
+  }
+  return tables;
+}
+
 function resolveRelativeTarget(fromFile: string, specifier: string): string | null {
   if (!specifier.startsWith('.')) {
     return null;
@@ -330,5 +344,81 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
       }
     }
     expect(Array.from(importedServices)).toEqual(['economy']);
+  });
+
+  it('enforces RewardService dependency rules, exclusive long_term_goals ownership, and zero Economy imports for goals (S10, ADR-001, FR-014, AC-017)', () => {
+    const rewardServiceFile = path.join(SRC_ROOT, 'reward', 'reward.service.ts');
+
+    // Forbidden: reward module importing task, study, challenge, or user
+    for (const forbidden of ['task', 'study', 'challenge', 'user']) {
+      expect(
+        checkFileViolations(
+          rewardServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: importing economy internals instead of public index
+    expect(
+      checkFileViolations(
+        rewardServiceFile,
+        `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      ),
+    ).toHaveLength(1);
+
+    // Forbidden: any other service or presentation writing to long_term_goals
+    for (const other of ['user', 'economy', 'task', 'study', 'challenge', 'reminder']) {
+      const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+      expect(
+        checkFileViolations(badFile, `const sql = 'DELETE FROM long_term_goals WHERE id = $1';`),
+      ).toHaveLength(1);
+    }
+    const badController = path.join(SRC_ROOT, 'presentation', 'controllers', 'goal.controller.ts');
+    expect(
+      checkFileViolations(
+        badController,
+        `const sql = 'INSERT INTO long_term_goals (user_id, text) VALUES ($1, $2)';`,
+      ),
+    ).toHaveLength(1);
+
+    // Actual src/reward/* files in S10 import zero other service modules (goals code never imports economy)
+    const rewardFiles = collectTsFiles(path.join(SRC_ROOT, 'reward'));
+    expect(rewardFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of rewardFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'reward') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual([]);
+
+    // Only src/reward may touch (read or write) long_term_goals anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonRewardTouchers: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'reward') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      if (extractSqlReferencedTables(content).includes('long_term_goals')) {
+        nonRewardTouchers.push(path.relative(SRC_ROOT, file).replace(/\\/g, '/'));
+      }
+    }
+    expect(nonRewardTouchers).toEqual([]);
+
+    // Sanity check that extractSqlReferencedTables detects reads and writes of long_term_goals
+    expect(
+      extractSqlReferencedTables(`SELECT id FROM long_term_goals WHERE user_id = $1`),
+    ).toEqual(['long_term_goals']);
+    expect(
+      extractSqlReferencedTables(`UPDATE long_term_goals SET text = $1 WHERE id = $2`),
+    ).toEqual(['long_term_goals']);
   });
 });
