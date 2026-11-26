@@ -1,8 +1,8 @@
-# plan.md — Version 06
+# plan.md — Version 07
 
-**Date:** 2026-11-26 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2 and S3 done; S8 next (A), S4 (B), S5 (C)
+**Date:** 2026-11-26 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2, S3 and S8 done; S9/S13/S10 next (A), S4 (B), S5 (C)
 
-plan.md is a living artefact. Every change creates a new saved version (`plan-v06.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
+plan.md is a living artefact. Every change creates a new saved version (`plan-v07.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
 
 ---
 
@@ -69,7 +69,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | S4 | Wallet, ledger, Task award; see Points and Coins (`createWallet`, `award`, `spendCoins`, `isProcessed`, guarded reset inside awards) | FR-006 (Tasks), BR-013, BR-014 | B | S0 | HITL | 1 | Not started |
 | S5 | Study timer: start, pause, resume, stop, confirmation and timeout, interruption, midnight split into segments | FR-004, NFR-003, BR-019 | C | S0 (dev auth stub), then S1 | HITL | 1 | Not started |
 | S6 | Studying earns Coins and Points at each pause or stop (per Day, `study_payments`) | FR-006 (study), BR-015 | C | S4, S5 | HITL | 1 | Not started |
-| S8 | Reward Store: create, edit, delete | FR-013, BR-016 | A | S1 | AFK | 1 | Not started |
+| S8 | Reward Store: create, edit, delete | FR-013, BR-016 | A | S1 | AFK | 1 | Done |
 | S9 | Buy a Reward with confirmation, repeat-safe | FR-008, BR-012 | A (Economy check by B) | S4, S8 | HITL | 1 | Not started |
 | S11 | Live leaderboard: top 10 plus own row | FR-007, NFR-004 | B | S4, S1 | HITL | 1 | Not started |
 | S7 | Streaks: set minimum, derived streak | FR-005, BR-005, BR-021 | C | S5 | AFK | 2 | Not started |
@@ -158,6 +158,7 @@ Loop: select slice → load context → refine criteria and tests → choose HIT
 | v04 | 2026-11-25 | S1 done: server-mediated Supabase Auth (`/api/auth/*`) with `@supabase/supabase-js` and `jose` JWKS verification (`ES256` verified), HttpOnly cookies, JSON-only CSRF guard, provisioning + `InMemoryEconomyService` stub wallet creation (`TODO(S4)`), profile setup (unique display name, IANA timezone), 24-hour timezone change (`PATCH /api/profile/timezone`, `timezone_changed_at` migration, `ReminderService` no-op hook), minimal React pages, tests (35 passing) and architecture check updated; recorded in `evidence/S1.md`. |
 | v05 | 2026-11-26 | S2 done (AFK): `tasks` migration (7 columns, `DATE` `target_date`, no `status` column, partial open-tasks index per ADR-003), `TaskService`, `TaskRepository`, typed domain errors, pure derived-status helper (`Completed`/`Pending`/`Overdue` via injected `Clock` and request-context `userTimezone`, no `UserService` or `EconomyService` calls), `/api/tasks` routes (`POST`, `GET` newest target date first, `PATCH` priority/target-date with strict field validation and `404`/`409` rules), minimal React Tasks page, S2 key-check tests and architecture test update (9 test files, 43 passing); recorded in `evidence/S2.md`. |
 | v06 | 2026-11-26 | S3 done (HITL): `POST /api/tasks/:id/complete` (JSON-only, protected, strict empty-body validation), `TaskService.completeTask` opening one transaction (`FOR UPDATE` row lock, ownership and `is_completed` guard, `markCompleted`, atomic `EconomyService.award` with key `task:{user_id}:{task_id}`, `5` Points and `30`/`20`/`10` Coins from `DOMAIN_CONFIG`, full rollback on award failure), `EconomyService` interface wiring keeping `InMemoryEconomyService` stub + `TODO(S4)` in `src/index.ts`, React Tasks page updated with `Pending`/`Overdue`/`Completed` status badges, `Complete` button on not-completed Tasks, and no edit controls on completed Tasks, S3 key-check tests (`tests/s3-complete-task.test.ts`) and `TaskService` architecture checks (10 test files, 52 passing); recorded in `evidence/S3.md`. |
+| v07 | 2026-11-26 | S8 done (AFK): `rewards` migration (`202611261000_create_rewards.sql`, 5 columns: `id`, `user_id`, `title`, `cost INTEGER CHECK (cost >= 10)`, `created_at`; no Task column, no redeemed flag, no purchase history), `src/reward` module (`RewardRepository` private, `RewardService`, `RewardNotFoundError`, public `index.ts`; zero Economy or cross-service calls; technical PostgreSQL `INTEGER` upper bound `2,147,483,647` rejected with `400 VALIDATION_ERROR`), `/api/rewards` routes (`POST`, `GET`, `PATCH /:id`, `DELETE /:id`, protected, JSON-only, unknown fields rejected, `404` for other Students), minimal React Reward Store page (`RewardsPage.tsx` with create, inline edit, confirm-before-delete, linked from signed-in navigation), S8 key-check tests (`tests/s8-rewards.test.ts`), migration tests, and `RewardService` architecture checks (11 test files, 61 passing); recorded in `evidence/S8.md`. |
 
 ## 11. Stage 2 review: findings and resolutions
 
