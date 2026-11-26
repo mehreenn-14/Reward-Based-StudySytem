@@ -1,8 +1,8 @@
-# plan.md — Version 04
+# plan.md — Version 05
 
-**Date:** 2026-11-25 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0 and S1 done; S2 next (A), S4 (B), S5 (C)
+**Date:** 2026-11-26 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1 and S2 done; S3 next (A), S4 (B), S5 (C)
 
-plan.md is a living artefact. Every change creates a new saved version (`plan-v04.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
+plan.md is a living artefact. Every change creates a new saved version (`plan-v05.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
 
 ---
 
@@ -64,7 +64,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 |---|---|---|---|---|---|---|---|
 | S0 | Walking skeleton: scaffold; migration runner and baseline migration (`user_profiles`, `wallets`, `economy_transactions`); clock; transaction helper with `tx.afterCommit`; test setup; UI shell; Economy interface and stub; dev auth stub (injects `user_id` and timezone); README choices | ADR-001, ADR-002, ADR-006 | All | none | HITL | 1 | Done |
 | S1 | Sign up, sign in, sign out, password recovery, profile setup (unique display name, timezone), timezone change limited to once per 24 hours | CON-001, BR-017, AC-023 | A | S0 | HITL | 1 | Done |
-| S2 | Create Tasks (date only); change priority of a Pending Task; change the target date of a not-completed Task | FR-002, FR-003, BR-006, BR-022 | A | S1 | AFK | 1 | Not started |
+| S2 | Create Tasks (date only); change priority of a Pending Task; change the target date of a not-completed Task | FR-002, FR-003, BR-006, BR-022 | A | S1 | AFK | 1 | Done |
 | S3 | Complete a Task; see Pending, Completed or Overdue; completed Task cannot be edited | FR-001, FR-012 | A | S2 | HITL | 1 | Not started |
 | S4 | Wallet, ledger, Task award; see Points and Coins (`createWallet`, `award`, `spendCoins`, `isProcessed`, guarded reset inside awards) | FR-006 (Tasks), BR-013, BR-014 | B | S0 | HITL | 1 | Not started |
 | S5 | Study timer: start, pause, resume, stop, confirmation and timeout, interruption, midnight split into segments | FR-004, NFR-003, BR-019 | C | S0 (dev auth stub), then S1 | HITL | 1 | Not started |
@@ -156,6 +156,7 @@ Loop: select slice → load context → refine criteria and tests → choose HIT
 | v02 | 2026-11-24 | Stage 2 review recorded (§11). PRD Revision 4, ADR-001 to ADR-005 revision 4, ADR-006 revision 2, `architecture.md` and `AGENTS.md` updated. S0, S1, S2, S3, S5, S6, S7, S12, S13, S14a, S15 scopes and key checks changed; schedule re-ordered with a Thursday feature freeze; cut order set; cross-review rule clarified. |
 | v03 | 2026-11-25 | S0 done: migration runner and baseline, transaction helper with afterCommit, clock, Economy interface and stub (contract confirmed by all three members), dev auth stub, UI shell, tests (25 passing), architecture test. |
 | v04 | 2026-11-25 | S1 done: server-mediated Supabase Auth (`/api/auth/*`) with `@supabase/supabase-js` and `jose` JWKS verification (`ES256` verified), HttpOnly cookies, JSON-only CSRF guard, provisioning + `InMemoryEconomyService` stub wallet creation (`TODO(S4)`), profile setup (unique display name, IANA timezone), 24-hour timezone change (`PATCH /api/profile/timezone`, `timezone_changed_at` migration, `ReminderService` no-op hook), minimal React pages, tests (35 passing) and architecture check updated; recorded in `evidence/S1.md`. |
+| v05 | 2026-11-26 | S2 done (AFK): `tasks` migration (7 columns, `DATE` `target_date`, no `status` column, partial open-tasks index per ADR-003), `TaskService`, `TaskRepository`, typed domain errors, pure derived-status helper (`Completed`/`Pending`/`Overdue` via injected `Clock` and request-context `userTimezone`, no `UserService` or `EconomyService` calls), `/api/tasks` routes (`POST`, `GET` newest target date first, `PATCH` priority/target-date with strict field validation and `404`/`409` rules), minimal React Tasks page, S2 key-check tests and architecture test update (9 test files, 43 passing); recorded in `evidence/S2.md`. |
 
 ## 11. Stage 2 review: findings and resolutions
 
