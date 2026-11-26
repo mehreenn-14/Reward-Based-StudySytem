@@ -11,4 +11,11 @@ export {
   type SpendCoinsInput,
 } from './economy.interface.js';
 
-export { InMemoryEconomyService, type StubWalletState } from './economy.stub.js';
+export {
+  PgEconomyService,
+  InvalidEconomyAmount,
+  taskAwardFor,
+  type PointsChangedEvent,
+  type PointsChangedHandler,
+} from './economy.service.js';
+export { InMemoryEconomyService } from './economy.stub.js';
