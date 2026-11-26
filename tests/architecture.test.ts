@@ -285,4 +285,50 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
       ),
     ).toHaveLength(1);
   });
+
+  it('enforces TaskService dependency rules: may call only EconomyService via public index and never other disallowed services or economy internals (S3, ADR-001)', () => {
+    const taskServiceFile = path.join(SRC_ROOT, 'task', 'task.service.ts');
+
+    // Allowed: importing EconomyService through public economy/index.js
+    expect(
+      checkFileViolations(
+        taskServiceFile,
+        `import type { EconomyService } from '../economy/index.js';`,
+      ),
+    ).toEqual([]);
+
+    // Forbidden: importing Economy internals (stub, interface file, repository)
+    expect(
+      checkFileViolations(
+        taskServiceFile,
+        `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      ),
+    ).toHaveLength(1);
+
+    // Forbidden: calling UserService, StudyService, RewardService, or ChallengeService
+    for (const forbidden of ['user', 'study', 'reward', 'challenge']) {
+      expect(
+        checkFileViolations(
+          taskServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Actual src/task/* files currently import only economy among all service modules
+    const taskFiles = collectTsFiles(path.join(SRC_ROOT, 'task'));
+    const importedServices = new Set<ServiceModule>();
+    for (const file of taskFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'task') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual(['economy']);
+  });
 });
