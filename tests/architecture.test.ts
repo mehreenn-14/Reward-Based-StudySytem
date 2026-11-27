@@ -555,4 +555,56 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(checkFileViolations(workerFile, workerContent)).toEqual([]);
     expect(extractSqlReferencedTables(workerContent)).toEqual([]);
   });
+
+  it('enforces EconomyService leaf boundary, exclusive wallet/ledger write ownership, wallet controller isolation, and PgEconomyService wiring in src/index.ts (S4, ADR-001, ADR-002)', () => {
+    // src/economy/* imports zero other service modules (it is a leaf)
+    const economyFiles = collectTsFiles(path.join(SRC_ROOT, 'economy'));
+    expect(economyFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of economyFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'economy') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual([]);
+
+    // Only src/economy may write wallets or economy_transactions anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonEconomyWriters: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'economy') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      for (const table of extractSqlWrittenTables(content)) {
+        if (table === 'wallets' || table === 'economy_transactions') {
+          nonEconomyWriters.push(`${path.relative(SRC_ROOT, file).replace(/\\/g, '/')}:${table}`);
+        }
+      }
+    }
+    expect(nonEconomyWriters).toEqual([]);
+
+    // Wallet controller obeys presentation rules and contains no SQL
+    const walletControllerFile = path.join(
+      SRC_ROOT,
+      'presentation',
+      'controllers',
+      'wallet.controller.ts',
+    );
+    const walletControllerContent = fs.readFileSync(walletControllerFile, 'utf8');
+    expect(checkFileViolations(walletControllerFile, walletControllerContent)).toEqual([]);
+    expect(extractSqlReferencedTables(walletControllerContent)).toEqual([]);
+
+    // Running application entry point wires PgEconomyService (no stub, no TODO(S4))
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('PgEconomyService');
+    expect(indexContent).not.toContain('InMemoryEconomyService');
+    expect(indexContent).not.toContain('TODO(S4)');
+  });
 });
