@@ -39,6 +39,9 @@ export const DOMAIN_CONFIG = {
   REMINDER_LEASE_MINUTES: 2,
   REMINDER_RETRY_BACKOFF_MINUTES: [1, 5, 30] as const,
   REMINDER_LATE_TOLERANCE_MINUTES: 60,
+  REMINDER_WORKER_TICK_SECONDS: 60,
+  REMINDER_WORKER_BATCH_SIZE: 50,
+  BREVO_TIMEOUT_MS: 15_000,
 
   // Leaderboard (FR-007, ADR-004)
   LEADERBOARD_TOP_ROWS: 10,
@@ -73,6 +76,9 @@ export interface AppConfig {
   supabaseAnonKey: string | undefined;
   supabaseServiceRoleKey: string | undefined;
   emailAdapter: EmailAdapterMode;
+  brevoApiKey: string | undefined;
+  brevoSenderEmail: string | undefined;
+  brevoSenderName: string;
 }
 
 export function loadEnvFileIfExists(cwd: string = process.cwd()): void {
@@ -110,5 +116,8 @@ export function getAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     supabaseAnonKey: nonEmpty(env.SUPABASE_ANON_KEY),
     supabaseServiceRoleKey: nonEmpty(env.SUPABASE_SERVICE_ROLE_KEY),
     emailAdapter,
+    brevoApiKey: nonEmpty(env.BREVO_API_KEY),
+    brevoSenderEmail: nonEmpty(env.BREVO_SENDER_EMAIL),
+    brevoSenderName: nonEmpty(env.BREVO_SENDER_NAME) ?? 'Study Platform',
   };
 }

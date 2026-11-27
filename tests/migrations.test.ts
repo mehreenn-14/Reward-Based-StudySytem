@@ -55,6 +55,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(first.applied).toContain('202611260000_create_tasks.sql');
     expect(first.applied).toContain('202611261000_create_rewards.sql');
     expect(first.applied).toContain('202611261100_create_long_term_goals.sql');
+    expect(first.applied).toContain('202611270000_create_reminders.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
@@ -63,6 +64,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(second.skipped).toContain('202611260000_create_tasks.sql');
     expect(second.skipped).toContain('202611261000_create_rewards.sql');
     expect(second.skipped).toContain('202611261100_create_long_term_goals.sql');
+    expect(second.skipped).toContain('202611270000_create_reminders.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -74,8 +76,11 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(names).toEqual([
       'economy_transactions',
       'long_term_goals',
+      'reminder_schedules',
       'rewards',
+      'scheduled_reminders',
       'schema_migrations',
+      'system_alerts',
       'tasks',
       'user_profiles',
       'wallets',
@@ -353,6 +358,143 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
          WHERE tablename = 'long_term_goals' AND indexname = 'long_term_goals_user_created_idx'`,
       );
       expect(idx.rows).toHaveLength(1);
+    });
+
+    it('enforces reminder_schedules, scheduled_reminders, and system_alerts schemas and constraints (FR-011, BR-020, ADR-005)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject, email) VALUES ('sub-rem1', 'rem@example.com') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+
+      // Verify reminder_schedules columns
+      const schedCols = await pool.query<{ column_name: string }>(
+        `SELECT column_name
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'reminder_schedules'
+         ORDER BY column_name`,
+      );
+      expect(schedCols.rows.map((c) => c.column_name)).toEqual([
+        'active',
+        'created_at',
+        'id',
+        'kind',
+        'local_date',
+        'local_time',
+        'message',
+        'recipient_email',
+        'timezone',
+        'user_id',
+      ]);
+
+      // Valid DAILY schedule (local_date NULL)
+      const daily = await pool.query<{ id: string }>(
+        `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
+         VALUES ($1, 'DAILY', NULL, '09:00', 'UTC', 'rem@example.com', 'Review notes')
+         RETURNING id`,
+        [userId],
+      );
+      const scheduleId = daily.rows[0]!.id;
+
+      // DAILY with local_date rejected; ONE_OFF without local_date rejected
+      await expect(
+        pool.query(
+          `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
+           VALUES ($1, 'DAILY', '2026-11-28', '09:00', 'UTC', 'rem@example.com', 'Bad daily')`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(
+          `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
+           VALUES ($1, 'ONE_OFF', NULL, '09:00', 'UTC', 'rem@example.com', 'Bad one-off')`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // Message length bounds enforced by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
+           VALUES ($1, 'DAILY', NULL, '09:00', 'UTC', 'rem@example.com', '   ')`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(
+          `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
+           VALUES ($1, 'DAILY', NULL, '09:00', 'UTC', 'rem@example.com', $2)`,
+          [userId, 'a'.repeat(101)],
+        ),
+      ).rejects.toThrow();
+
+      // Verify scheduled_reminders columns and unique idempotency_key
+      const queueCols = await pool.query<{ column_name: string }>(
+        `SELECT column_name
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'scheduled_reminders'
+         ORDER BY column_name`,
+      );
+      expect(queueCols.rows.map((c) => c.column_name)).toEqual([
+        'attempts',
+        'created_at',
+        'due_at',
+        'id',
+        'idempotency_key',
+        'last_error',
+        'lease_expires_at',
+        'next_attempt_at',
+        'schedule_id',
+        'state',
+        'student_notified_at',
+        'user_id',
+      ]);
+
+      const key = `reminder:${scheduleId}:2026-11-28T09:00:00.000Z`;
+      const firstRow = await pool.query<{ id: string }>(
+        `INSERT INTO scheduled_reminders (user_id, schedule_id, due_at, state, next_attempt_at, idempotency_key)
+         VALUES ($1, $2, '2026-11-28T09:00:00.000Z', 'SCHEDULED', '2026-11-28T09:00:00.000Z', $3)
+         ON CONFLICT (idempotency_key) DO NOTHING
+         RETURNING id`,
+        [userId, scheduleId, key],
+      );
+      expect(firstRow.rows).toHaveLength(1);
+
+      const dupRow = await pool.query<{ id: string }>(
+        `INSERT INTO scheduled_reminders (user_id, schedule_id, due_at, state, next_attempt_at, idempotency_key)
+         VALUES ($1, $2, '2026-11-28T09:00:00.000Z', 'SCHEDULED', '2026-11-28T09:00:00.000Z', $3)
+         ON CONFLICT (idempotency_key) DO NOTHING
+         RETURNING id`,
+        [userId, scheduleId, key],
+      );
+      expect(dupRow.rows).toHaveLength(0);
+
+      // Invalid state rejected
+      await expect(
+        pool.query(
+          `INSERT INTO scheduled_reminders (user_id, schedule_id, due_at, state, next_attempt_at, idempotency_key)
+           VALUES ($1, $2, '2026-11-29T09:00:00.000Z', 'UNKNOWN', '2026-11-29T09:00:00.000Z', 'k-bad')`,
+          [userId, scheduleId],
+        ),
+      ).rejects.toThrow();
+
+      // Verify system_alerts table
+      const alertCols = await pool.query<{ column_name: string }>(
+        `SELECT column_name
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'system_alerts'
+         ORDER BY column_name`,
+      );
+      expect(alertCols.rows.map((c) => c.column_name)).toEqual([
+        'created_at',
+        'detail',
+        'id',
+        'kind',
+      ]);
+
+      const alert = await pool.query<{ id: string }>(
+        `INSERT INTO system_alerts (kind, detail) VALUES ('REMINDER_FAILED_PERMANENT', 'test') RETURNING id`,
+      );
+      expect(alert.rows).toHaveLength(1);
     });
   });
 });
