@@ -3,6 +3,7 @@ import {
   ApiError,
   changeTimezone,
   completeProfileSetup,
+  consumeReminderNotices,
   fetchMe,
   requestPasswordRecovery,
   signIn,
@@ -10,13 +11,18 @@ import {
   signUp,
   updatePasswordWithRecovery,
   type ProfileData,
+  type ReminderFailureNoticeData,
 } from './api';
 import { GoalsPage } from './GoalsPage';
+import { RemindersPage } from './RemindersPage';
 import { RewardsPage } from './RewardsPage';
 import { TasksPage } from './TasksPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'tasks' | 'rewards' | 'goals' | 'profile';
+type SignedInView = 'tasks' | 'rewards' | 'goals' | 'reminders' | 'profile';
+
+// Deduplicates the one-time notice fetch across React StrictMode double-mounts per signed-in session.
+const noticeFetchCache = new Map<string, Promise<ReminderFailureNoticeData[]>>();
 
 interface RecoveryLinkParams {
   recoveryToken?: string;
@@ -445,10 +451,28 @@ function SignedInHomePage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [failureNotices, setFailureNotices] = useState<ReminderFailureNoticeData[]>([]);
 
   useEffect(() => {
     setTimezone(profile.userTimezone);
   }, [profile.userTimezone]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let pending = noticeFetchCache.get(profile.id);
+    if (!pending) {
+      pending = consumeReminderNotices().catch(() => []);
+      noticeFetchCache.set(profile.id, pending);
+    }
+    void pending.then((items) => {
+      if (!cancelled && items.length > 0) {
+        setFailureNotices(items);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id]);
 
   async function handleTimezoneChange(e: FormEvent) {
     e.preventDefault();
@@ -475,7 +499,7 @@ function SignedInHomePage({
         </button>
       </header>
 
-      <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+      <nav style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
         <button
           type="button"
           onClick={() => setView('tasks')}
@@ -499,6 +523,13 @@ function SignedInHomePage({
         </button>
         <button
           type="button"
+          onClick={() => setView('reminders')}
+          disabled={view === 'reminders'}
+        >
+          Reminders
+        </button>
+        <button
+          type="button"
           onClick={() => setView('profile')}
           disabled={view === 'profile'}
         >
@@ -506,12 +537,41 @@ function SignedInHomePage({
         </button>
       </nav>
 
+      {failureNotices.length > 0 && (
+        <div
+          role="alert"
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#991b1b',
+            padding: '0.75rem',
+            marginBottom: '1rem',
+          }}
+        >
+          <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600 }}>
+            {failureNotices.length === 1
+              ? 'A reminder email could not be delivered:'
+              : `${failureNotices.length} reminder emails could not be delivered:`}
+          </p>
+          <ul style={{ margin: '0 0 0.5rem 0', paddingLeft: '1.25rem' }}>
+            {failureNotices.map((item) => (
+              <li key={item.id}>{item.message}</li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => setFailureNotices([])}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {view === 'tasks' ? (
         <TasksPage userTimezone={profile.userTimezone} />
       ) : view === 'rewards' ? (
         <RewardsPage />
       ) : view === 'goals' ? (
         <GoalsPage />
+      ) : view === 'reminders' ? (
+        <RemindersPage userTimezone={profile.userTimezone} userEmail={profile.email} />
       ) : (
         <>
           <section>
@@ -597,6 +657,7 @@ export function App() {
 
   async function handleSignOut() {
     await signOut();
+    noticeFetchCache.clear();
     setProfile(null);
   }
 
