@@ -13,9 +13,10 @@ import {
 } from './api';
 import { RewardsPage } from './RewardsPage';
 import { TasksPage } from './TasksPage';
+import { LeaderboardPage } from './LeaderboardPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'tasks' | 'rewards' | 'profile';
+type SignedInView = 'tasks' | 'rewards' | 'leaderboard' | 'profile';
 
 interface RecoveryLinkParams {
   recoveryToken?: string;
@@ -491,6 +492,13 @@ function SignedInHomePage({
         </button>
         <button
           type="button"
+          onClick={() => setView('leaderboard')}
+          disabled={view === 'leaderboard'}
+        >
+          Leaderboard
+        </button>
+        <button
+          type="button"
           onClick={() => setView('profile')}
           disabled={view === 'profile'}
         >
@@ -502,6 +510,8 @@ function SignedInHomePage({
         <TasksPage userTimezone={profile.userTimezone} />
       ) : view === 'rewards' ? (
         <RewardsPage />
+      ) : view === 'leaderboard' ? (
+        <LeaderboardPage />
       ) : (
         <>
           <section>

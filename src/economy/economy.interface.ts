@@ -38,6 +38,18 @@ export interface ResetDueResult {
   skippedUserIds: string[];
 }
 
+/**
+ * One row returned by the leaderboard query (ADR-004).
+ * Only rank, displayName, and totalPoints are exposed to callers (enforced here, not in the controller).
+ */
+export interface LeaderboardRow {
+  rank: number;
+  displayName: string;
+  totalPoints: number;
+}
+
+export type LeaderboardSnapshots = Record<string, LeaderboardRow[]>;
+
 export class InsufficientCoins extends DomainError {
   constructor(message = 'Insufficient Coins for this purchase') {
     super('INSUFFICIENT_COINS', message, 409);
@@ -91,4 +103,8 @@ export interface EconomyService {
 
   // ADR-002 line 122: creates the Student's wallet (idempotent on userId).
   createWallet(tx: Tx, userId: string): Promise<void>;
+
+  // ADR-004: one READ COMMITTED statement returns each viewer's top 10 plus their own row.
+  // Rows expose only rank, displayName, and totalPoints; connected IDs are used only as map keys.
+  getLeaderboard(connectedUserIds: string[]): Promise<LeaderboardSnapshots>;
 }

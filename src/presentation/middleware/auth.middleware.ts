@@ -58,6 +58,7 @@ export function createAuthMiddleware(userService: UserService, jwtVerifier: JwtV
         userTimezone: profile.userTimezone,
         profileComplete: profile.profileComplete,
       };
+      req.authTokenExpiresAt = claims.expiresAt;
 
       if (!req.context.profileComplete && !isAllowedWhenProfileIncomplete(fullPath)) {
         next(new ProfileIncompleteError());

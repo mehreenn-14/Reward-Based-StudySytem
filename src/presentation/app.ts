@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type Router } from 'express';
+import { SystemClock, type Clock } from '../shared/clock.js';
 import type { RewardService } from '../reward/index.js';
 import type { AuthMode } from '../shared/config.js';
 import type { TaskService } from '../task/index.js';
@@ -10,6 +11,7 @@ import {
   createHealthController,
   type HealthChecker,
 } from './controllers/health.controller.js';
+import { createLeaderboardRouter } from './controllers/leaderboard.controller.js';
 import { createProfileRouter } from './controllers/profile.controller.js';
 import { createRewardRouter } from './controllers/reward.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
@@ -21,6 +23,7 @@ import {
 import { errorHandlerMiddleware } from './middleware/error-handler.middleware.js';
 import type { JwtVerifier } from './middleware/jwt-verifier.js';
 import { requireJsonMiddleware } from './middleware/require-json.middleware.js';
+import type { LeaderboardBroadcaster } from './sse/leaderboard-broadcaster.js';
 
 export interface AppDependencies {
   checkHealth: HealthChecker;
@@ -33,6 +36,8 @@ export interface AppDependencies {
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
   mountApiRoutes?: (router: Router) => void;
+  leaderboardBroadcaster?: LeaderboardBroadcaster;
+  clock?: Clock;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -66,6 +71,13 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.rewardService) {
     apiRouter.use('/rewards', createRewardRouter(deps.rewardService));
+  }
+
+  if (deps.leaderboardBroadcaster) {
+    apiRouter.use(
+      '/leaderboard',
+      createLeaderboardRouter(deps.leaderboardBroadcaster, deps.clock ?? new SystemClock()),
+    );
   }
 
   if (deps.mountApiRoutes) {

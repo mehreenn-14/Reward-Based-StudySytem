@@ -1,3 +1,4 @@
+import type { Pool } from 'pg';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import { DomainError } from '../shared/errors.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
@@ -10,6 +11,7 @@ import {
   type ChallengeEscrowInput,
   type ChallengeSettlementOutcome,
   type EconomyService,
+  type LeaderboardSnapshots,
   type ResetDueResult,
   type SpendCoinsInput,
 } from './economy.interface.js';
@@ -20,6 +22,7 @@ import {
   insertWallet,
   ledgerKeyExists,
   lockWallet,
+  queryLeaderboard,
   resetWalletPoints,
   type LockedWallet,
 } from './economy.repository.js';
@@ -86,16 +89,23 @@ function notImplemented(method: string, slice: string): DomainError {
 export class PgEconomyService implements EconomyService {
   private readonly clock: Clock;
   private readonly onPointsChanged: PointsChangedHandler;
+  private readonly pool: Pool | undefined;
 
   /**
-   * @param clock     Injected clock (defaults to SystemClock). Use FixedClock in tests.
+   * @param clock         Injected clock (defaults to SystemClock). Use FixedClock in tests.
    * @param onPointsChanged  Called via tx.afterCommit after every successful award or escrow
    *                         that changes total_points (ADR-001, ADR-004). Defaults to a no-op
    *                         so callers that do not need the event need not pass one.
+   * @param pool          PostgreSQL pool used for leaderboard reads (ADR-004).
    */
-  constructor(clock: Clock = new SystemClock(), onPointsChanged: PointsChangedHandler = () => undefined) {
+  constructor(
+    clock: Clock = new SystemClock(),
+    onPointsChanged: PointsChangedHandler = () => undefined,
+    pool?: Pool,
+  ) {
     this.clock = clock;
     this.onPointsChanged = onPointsChanged;
+    this.pool = pool;
   }
 
   /** Idempotent on userId. last_reset_month starts at the current UTC month so a new wallet is not reset twice. */
@@ -114,7 +124,7 @@ export class PgEconomyService implements EconomyService {
     }
 
     const now = this.clock.now();
-    await this.lockAndResetIfStale(tx, input.userId, now);
+    const wallet = await this.lockAndResetIfStale(tx, input.userId, now);
 
     const inserted = await insertLedgerRow(tx, {
       userId: input.userId,
@@ -135,9 +145,13 @@ export class PgEconomyService implements EconomyService {
 
     // Publish PointsChanged only after COMMIT, never inside the transaction (ADR-001, ADR-004).
     // The callback is discarded by the transaction helper if the transaction rolls back.
-    const userId = input.userId;
-    const handler = this.onPointsChanged;
-    tx.afterCommit(() => handler({ userId }));
+    const resetChangedPoints =
+      wallet.isStale && wallet.reservedPoints === 0 && wallet.pointsBalance > 0;
+    if (input.points > 0 || resetChangedPoints) {
+      const userId = input.userId;
+      const handler = this.onPointsChanged;
+      tx.afterCommit(() => handler({ userId }));
+    }
 
     return { applied: true };
   }
@@ -208,6 +222,40 @@ export class PgEconomyService implements EconomyService {
 
   async resetDue(): Promise<ResetDueResult> {
     throw notImplemented('resetDue', 'S12');
+  }
+
+  /** Ranks once for every connected viewer and builds DTO-only snapshots in the service layer. */
+  async getLeaderboard(connectedUserIds: string[]): Promise<LeaderboardSnapshots> {
+    if (!this.pool) {
+      throw new Error('A PostgreSQL pool is required for EconomyService.getLeaderboard');
+    }
+    const viewerIds = [...new Set(connectedUserIds)];
+    if (viewerIds.length === 0) {
+      return {};
+    }
+
+    const queryRows = await queryLeaderboard(this.pool, viewerIds);
+    const topRows = queryRows
+      .filter((row) => row.isTopRow)
+      .map(({ rank, displayName, totalPoints }) => ({ rank, displayName, totalPoints }));
+    const snapshots: LeaderboardSnapshots = {};
+
+    for (const viewerId of viewerIds) {
+      const ownRow = queryRows.find((row) => row.userId === viewerId);
+      snapshots[viewerId] =
+        ownRow && !ownRow.isTopRow
+          ? [
+              ...topRows,
+              {
+                rank: ownRow.rank,
+                displayName: ownRow.displayName,
+                totalPoints: ownRow.totalPoints,
+              },
+            ]
+          : [...topRows];
+    }
+
+    return snapshots;
   }
 
   /**

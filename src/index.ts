@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { checkDatabaseHealth, createPool } from './data-access/db.js';
-import { InMemoryEconomyService } from './economy/index.js';
+import { PgEconomyService } from './economy/index.js';
 import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
+import { LeaderboardBroadcaster } from './presentation/sse/leaderboard-broadcaster.js';
 import { NoopReminderService } from './reminder/index.js';
 import { createRewardService } from './reward/index.js';
 import { SystemClock } from './shared/clock.js';
@@ -15,8 +16,26 @@ const config = getAppConfig();
 const pool = createPool(config.databaseUrl);
 const clock = new SystemClock();
 
-// TODO(S4): replace InMemoryEconomyService stub with the real PostgreSQL EconomyService when S4 merges.
-const economyService = new InMemoryEconomyService(clock);
+// S11: LeaderboardBroadcaster wired with an internal query callback (ADR-004).
+// The broadcaster never imports the repository directly (ADR-001 presentation rule).
+// The queryFn is created below after economyService is instantiated.
+let broadcaster: LeaderboardBroadcaster | undefined;
+
+// Real PostgreSQL EconomyService (S4). The PointsChangedHandler calls broadcaster.markDirty()
+// after every committed award so the leaderboard is refreshed within 1 second (ADR-004, NFR-004).
+const economyService = new PgEconomyService(
+  clock,
+  () => broadcaster?.markDirty(clock.now()),
+  pool,
+);
+
+// Wire the broadcaster's query function to the internal method on PgEconomyService.
+// This keeps the presentation layer free of repository imports (ADR-001).
+broadcaster = new LeaderboardBroadcaster(
+  (connectedUserIds) => economyService.getLeaderboard(connectedUserIds),
+  clock,
+);
+
 const reminderService = new NoopReminderService();
 const taskService = createTaskService({ pool, economyService, clock });
 const rewardService = createRewardService({ pool });
@@ -60,6 +79,8 @@ const app = createApp({
   taskService,
   rewardService,
   jwtVerifier,
+  leaderboardBroadcaster: broadcaster,
+  clock,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });
 
@@ -68,6 +89,7 @@ const server = app.listen(config.port, () => {
 });
 
 async function shutdown(): Promise<void> {
+  broadcaster?.shutdown();
   server.close(async () => {
     await pool.end();
     process.exit(0);

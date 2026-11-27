@@ -7,6 +7,8 @@ export {
   type ChallengeEscrowInput,
   type ChallengeSettlementOutcome,
   type EconomyService,
+  type LeaderboardRow,
+  type LeaderboardSnapshots,
   type ResetDueResult,
   type SpendCoinsInput,
 } from './economy.interface.js';

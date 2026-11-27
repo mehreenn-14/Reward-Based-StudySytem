@@ -8,6 +8,7 @@ import {
   type ChallengeEscrowInput,
   type ChallengeSettlementOutcome,
   type EconomyService,
+  type LeaderboardSnapshots,
   type ResetDueResult,
   type SpendCoinsInput,
 } from '../src/economy/index.js';
@@ -76,6 +77,10 @@ class RecordingEconomyService implements EconomyService {
 
   createWallet(tx: Tx, userId: string): Promise<void> {
     return this.inner.createWallet(tx, userId);
+  }
+
+  getLeaderboard(connectedUserIds: string[]): Promise<LeaderboardSnapshots> {
+    return this.inner.getLeaderboard(connectedUserIds);
   }
 }
 
