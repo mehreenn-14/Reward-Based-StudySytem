@@ -7,6 +7,7 @@ declare global {
   namespace Express {
     interface Request {
       context?: RequestContext;
+      authTokenExpiresAt?: Date;
     }
   }
 }

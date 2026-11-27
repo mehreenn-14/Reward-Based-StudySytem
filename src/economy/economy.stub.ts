@@ -10,6 +10,7 @@ import {
   type ChallengeEscrowInput,
   type ChallengeSettlementOutcome,
   type EconomyService,
+  type LeaderboardSnapshots,
   type PointsChangedHandler,
   type ResetDueResult,
   type SpendCoinsInput,
@@ -188,6 +189,11 @@ export class InMemoryEconomyService implements EconomyService {
       }
     }
     return { skippedUserIds };
+  }
+
+  async getLeaderboard(_connectedUserIds: string[]): Promise<LeaderboardSnapshots> {
+    // Stub: no database available; callers that need a real leaderboard use PgEconomyService.
+    return {};
   }
 
   /** Inspection helper for tests (not part of the EconomyService interface). */

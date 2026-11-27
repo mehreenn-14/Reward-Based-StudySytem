@@ -11,6 +11,7 @@ import { UnauthorizedError } from '../../shared/errors.js';
 export interface VerifiedTokenClaims {
   authSubject: string;
   email: string;
+  expiresAt: Date;
 }
 
 export interface JwtVerifier {
@@ -22,10 +23,10 @@ const SUPABASE_JWT_AUDIENCE = 'authenticated';
 function extractClaims(payload: JWTPayload): VerifiedTokenClaims {
   const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
   const email = typeof payload.email === 'string' ? payload.email.trim() : '';
-  if (!sub || !email) {
+  if (!sub || !email || typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
     throw new UnauthorizedError('Invalid token claims');
   }
-  return { authSubject: sub, email };
+  return { authSubject: sub, email, expiresAt: new Date(payload.exp * 1000) };
 }
 
 /**

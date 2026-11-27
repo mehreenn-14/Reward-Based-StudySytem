@@ -1,4 +1,5 @@
-import type { QueryResult, QueryResultRow } from 'pg';
+import type { Pool, QueryResult, QueryResultRow } from 'pg';
+import { DOMAIN_CONFIG } from '../shared/config.js';
 import type { Tx } from '../shared/types.js';
 import type { WalletBalances } from './economy.interface.js';
 
@@ -201,4 +202,65 @@ export async function selectWalletBalances(
     totalPoints: row.total_points,
     coins: row.coins_balance,
   };
+}
+
+/**
+ * Internal row returned by the leaderboard query.
+ * userId is kept server-side only; it is stripped by the service layer before returning to callers.
+ */
+export interface LeaderboardQueryRow {
+  userId: string;
+  rank: number;
+  displayName: string;
+  totalPoints: number;
+  isTopRow: boolean;
+}
+
+/**
+ * ADR-004 read-only exception: joins wallets with user_profiles for display_name.
+ * Ranks all eligible Students first (RANK() over all Students at READ COMMITTED),
+ * then returns the configured top rows plus connected viewers' own rows.
+ * Excluded: Students with deleted_at set or display_name IS NULL.
+ * Tie groups crossing the row limit are cut by lower(display_name), then user_id.
+ * Uses Pool (not Tx) — this query runs outside any transaction.
+ */
+export async function queryLeaderboard(
+  pool: Pool,
+  connectedUserIds: string[],
+): Promise<LeaderboardQueryRow[]> {
+  const { rows } = await pool.query<{
+    user_id: string;
+    rank: string;
+    display_name: string;
+    total_points: number;
+    is_top_row: boolean;
+  }>(
+    `WITH ranked AS (
+       SELECT w.user_id,
+              p.display_name,
+              w.total_points,
+              RANK() OVER (ORDER BY w.total_points DESC) AS rank,
+              ROW_NUMBER() OVER (
+                ORDER BY w.total_points DESC, lower(p.display_name), w.user_id
+              ) AS leaderboard_position
+       FROM wallets w
+       JOIN user_profiles p ON p.id = w.user_id
+       WHERE p.deleted_at IS NULL
+         AND p.display_name IS NOT NULL
+     )
+     SELECT user_id, rank, display_name, total_points,
+            (leaderboard_position <= $2) AS is_top_row
+     FROM ranked
+     WHERE leaderboard_position <= $2
+        OR user_id = ANY($1::uuid[])
+     ORDER BY leaderboard_position`,
+    [connectedUserIds, DOMAIN_CONFIG.LEADERBOARD_TOP_ROWS],
+  );
+  return rows.map((r) => ({
+    userId: r.user_id,
+    rank: Number(r.rank),
+    displayName: r.display_name,
+    totalPoints: r.total_points,
+    isTopRow: r.is_top_row,
+  }));
 }

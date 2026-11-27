@@ -12,6 +12,7 @@ import {
   type ChallengeEscrowInput,
   type ChallengeSettlementOutcome,
   type EconomyService,
+  type LeaderboardSnapshots,
   type PointsChangedEvent,
   type PointsChangedHandler,
   type ResetDueResult,
@@ -25,6 +26,7 @@ import {
   insertWallet,
   ledgerKeyExists,
   lockWallet,
+  queryLeaderboard,
   resetWalletPoints,
   selectWalletBalances,
   type LockedWallet,
@@ -85,7 +87,7 @@ export class PgEconomyService implements EconomyService {
   private readonly onPointsChanged: PointsChangedHandler;
 
   /**
-   * @param pool             PostgreSQL connection pool used for read-only queries (getBalances).
+   * @param pool             PostgreSQL connection pool used for read-only queries (getBalances, getLeaderboard).
    * @param clock            Injected clock (defaults to SystemClock). Use FixedClock in tests.
    * @param onPointsChanged  Called via tx.afterCommit after every successful award or escrow
    *                         that changes total_points (ADR-001, ADR-004). Defaults to a no-op
@@ -222,6 +224,37 @@ export class PgEconomyService implements EconomyService {
 
   async resetDue(): Promise<ResetDueResult> {
     throw notImplemented('resetDue', 'S12');
+  }
+
+  /** Ranks once for every connected viewer and builds DTO-only snapshots in the service layer. */
+  async getLeaderboard(connectedUserIds: string[]): Promise<LeaderboardSnapshots> {
+    const viewerIds = [...new Set(connectedUserIds)];
+    if (viewerIds.length === 0) {
+      return {};
+    }
+
+    const queryRows = await queryLeaderboard(this.pool, viewerIds);
+    const topRows = queryRows
+      .filter((row) => row.isTopRow)
+      .map(({ rank, displayName, totalPoints }) => ({ rank, displayName, totalPoints }));
+    const snapshots: LeaderboardSnapshots = {};
+
+    for (const viewerId of viewerIds) {
+      const ownRow = queryRows.find((row) => row.userId === viewerId);
+      snapshots[viewerId] =
+        ownRow && !ownRow.isTopRow
+          ? [
+              ...topRows,
+              {
+                rank: ownRow.rank,
+                displayName: ownRow.displayName,
+                totalPoints: ownRow.totalPoints,
+              },
+            ]
+          : [...topRows];
+    }
+
+    return snapshots;
   }
 
   /**

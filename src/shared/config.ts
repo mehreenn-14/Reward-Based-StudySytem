@@ -46,6 +46,14 @@ export const DOMAIN_CONFIG = {
   // Leaderboard (FR-007, ADR-004)
   LEADERBOARD_TOP_ROWS: 10,
   LEADERBOARD_TIE_ORDER: ['lower(display_name)', 'user_id'] as const,
+  /** Coalescing tick: at most one ranking query per second (ADR-004). */
+  LEADERBOARD_TICK_MS: 1000,
+  /** Maximum committed-change to SSE-write delay (NFR-004). */
+  LEADERBOARD_MAX_UPDATE_MS: 5000,
+  /** SSE heartbeat interval in milliseconds to keep proxies from closing idle streams (ADR-004). */
+  LEADERBOARD_HEARTBEAT_MS: 30000,
+  /** Maximum concurrent SSE connections supported (ADR-004). */
+  LEADERBOARD_MAX_CONNECTIONS: 500,
 
   // Study timer & confirmation (NFR-003, BR-019, ADR-003)
   STUDY_CONFIRMATION_MINUTES: 180,

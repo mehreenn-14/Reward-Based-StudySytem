@@ -607,4 +607,30 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(indexContent).not.toContain('InMemoryEconomyService');
     expect(indexContent).not.toContain('TODO(S4)');
   });
+
+  it('enforces S11 leaderboard presentation isolation, read-only user_profiles exception, and broadcaster wiring in src/index.ts (S11, ADR-001, ADR-004)', () => {
+    // Leaderboard controller and SSE broadcaster obey presentation rules and contain no SQL
+    for (const relPath of [
+      path.join('presentation', 'controllers', 'leaderboard.controller.ts'),
+      path.join('presentation', 'sse', 'leaderboard-broadcaster.ts'),
+    ]) {
+      const fullPath = path.join(SRC_ROOT, relPath);
+      const content = fs.readFileSync(fullPath, 'utf8');
+      expect(checkFileViolations(fullPath, content)).toEqual([]);
+      expect(extractSqlReferencedTables(content)).toEqual([]);
+    }
+
+    // EconomyService's ADR-001/ADR-004 exception is strictly read-only on user_profiles (no writes anywhere in src/economy)
+    const economyFiles = collectTsFiles(path.join(SRC_ROOT, 'economy'));
+    for (const file of economyFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      expect(extractSqlWrittenTables(content)).not.toContain('user_profiles');
+    }
+
+    // Running application wires LeaderboardBroadcaster with PgEconomyService and keeps real ReminderService
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('LeaderboardBroadcaster');
+    expect(indexContent).toContain('leaderboardBroadcaster: broadcaster');
+    expect(indexContent).not.toContain('NoopReminderService');
+  });
 });

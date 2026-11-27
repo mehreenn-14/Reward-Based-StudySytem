@@ -19,9 +19,10 @@ import { GoalsPage } from './GoalsPage';
 import { RemindersPage } from './RemindersPage';
 import { RewardsPage } from './RewardsPage';
 import { TasksPage } from './TasksPage';
+import { LeaderboardPage } from './LeaderboardPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'tasks' | 'rewards' | 'goals' | 'reminders' | 'profile';
+type SignedInView = 'tasks' | 'rewards' | 'goals' | 'leaderboard' | 'reminders' | 'profile';
 
 // Deduplicates the one-time notice fetch across React StrictMode double-mounts per signed-in session.
 const noticeFetchCache = new Map<string, Promise<ReminderFailureNoticeData[]>>();
@@ -564,6 +565,13 @@ function SignedInHomePage({
         </button>
         <button
           type="button"
+          onClick={() => setView('leaderboard')}
+          disabled={view === 'leaderboard'}
+        >
+          Leaderboard
+        </button>
+        <button
+          type="button"
           onClick={() => setView('reminders')}
           disabled={view === 'reminders'}
         >
@@ -611,6 +619,8 @@ function SignedInHomePage({
         <RewardsPage />
       ) : view === 'goals' ? (
         <GoalsPage />
+      ) : view === 'leaderboard' ? (
+        <LeaderboardPage />
       ) : view === 'reminders' ? (
         <RemindersPage userTimezone={profile.userTimezone} userEmail={profile.email} />
       ) : (

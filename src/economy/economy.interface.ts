@@ -46,6 +46,18 @@ export interface WalletBalances {
 }
 
 /**
+ * One row returned by the leaderboard query (ADR-004).
+ * Only rank, displayName, and totalPoints are exposed to callers (enforced here, not in the controller).
+ */
+export interface LeaderboardRow {
+  rank: number;
+  displayName: string;
+  totalPoints: number;
+}
+
+export type LeaderboardSnapshots = Record<string, LeaderboardRow[]>;
+
+/**
  * Event payload published via tx.afterCommit when total_points changes (ADR-004).
  * Published only after COMMIT, never inside the transaction and never on rollback.
  */
@@ -119,4 +131,8 @@ export interface EconomyService {
   // S4 contract extension: read-only lookup of a Student's wallet balances. Changes nothing;
   // throws WalletNotFound if no wallet exists for userId.
   getBalances(userId: string): Promise<WalletBalances>;
+
+  // ADR-004 (S11 contract extension): one READ COMMITTED statement returns each viewer's top 10 plus their own row.
+  // Rows expose only rank, displayName, and totalPoints; connected IDs are used only as map keys.
+  getLeaderboard(connectedUserIds: string[]): Promise<LeaderboardSnapshots>;
 }

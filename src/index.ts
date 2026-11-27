@@ -7,6 +7,7 @@ import {
 } from './economy/index.js';
 import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
+import { LeaderboardBroadcaster } from './presentation/sse/leaderboard-broadcaster.js';
 import { startReminderWorker } from './presentation/workers/reminder.worker.js';
 import {
   BrevoEmailService,
@@ -41,9 +42,18 @@ if (config.emailAdapter === 'brevo') {
   emailService = new ConsoleEmailService();
 }
 
-// S11 wires LeaderboardBroadcaster into this PointsChanged hook (ADR-004).
-const onPointsChanged: PointsChangedHandler = () => undefined;
+// S11: LeaderboardBroadcaster wired through EconomyService's PointsChanged hook (ADR-004).
+// The broadcaster never imports repositories directly (ADR-001 presentation rule).
+let broadcaster: LeaderboardBroadcaster | undefined;
+const onPointsChanged: PointsChangedHandler = () => {
+  broadcaster?.markDirty(clock.now());
+};
 const economyService: EconomyService = new PgEconomyService(pool, clock, onPointsChanged);
+broadcaster = new LeaderboardBroadcaster(
+  (connectedUserIds) => economyService.getLeaderboard(connectedUserIds),
+  clock,
+);
+
 const reminderService = createReminderService({ pool, emailService, clock });
 const taskService = createTaskService({ pool, economyService, clock });
 const rewardService = createRewardService({ pool });
@@ -89,6 +99,8 @@ const app = createApp({
   rewardService,
   reminderService,
   jwtVerifier,
+  leaderboardBroadcaster: broadcaster,
+  clock,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });
 
@@ -99,6 +111,7 @@ const server = app.listen(config.port, () => {
 });
 
 async function shutdown(): Promise<void> {
+  broadcaster?.shutdown();
   reminderWorker.stop();
   server.close(async () => {
     await pool.end();
