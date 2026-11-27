@@ -38,6 +38,30 @@ export interface ResetDueResult {
   skippedUserIds: string[];
 }
 
+export interface WalletBalances {
+  points: number;
+  stakedPoints: number;
+  totalPoints: number;
+  coins: number;
+}
+
+/**
+ * Event payload published via tx.afterCommit when total_points changes (ADR-004).
+ * Published only after COMMIT, never inside the transaction and never on rollback.
+ */
+export interface PointsChangedEvent {
+  userId: string;
+}
+
+/** Callback type for PointsChanged events (ADR-001, ADR-004). */
+export type PointsChangedHandler = (event: PointsChangedEvent) => void | Promise<void>;
+
+export class InvalidEconomyAmount extends DomainError {
+  constructor(message: string) {
+    super('INVALID_ECONOMY_AMOUNT', message, 400);
+  }
+}
+
 export class InsufficientCoins extends DomainError {
   constructor(message = 'Insufficient Coins for this purchase') {
     super('INSUFFICIENT_COINS', message, 409);
@@ -91,4 +115,8 @@ export interface EconomyService {
 
   // ADR-002 line 122: creates the Student's wallet (idempotent on userId).
   createWallet(tx: Tx, userId: string): Promise<void>;
+
+  // S4 contract extension: read-only lookup of a Student's wallet balances. Changes nothing;
+  // throws WalletNotFound if no wallet exists for userId.
+  getBalances(userId: string): Promise<WalletBalances>;
 }

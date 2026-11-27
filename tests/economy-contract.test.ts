@@ -48,7 +48,7 @@ describe('PgEconomyService (S4: ADR-002, ADR-003; FR-006, BR-013, BR-014, AC-006
   beforeEach(async () => {
     await pool.query('TRUNCATE economy_transactions, wallets, user_profiles CASCADE');
     clock = new FixedClock('2026-11-25T10:00:00Z');
-    service = new PgEconomyService(clock);
+    service = new PgEconomyService(pool, clock);
   });
 
   afterAll(async () => {
@@ -292,7 +292,7 @@ describe('PgEconomyService (S4: ADR-002, ADR-003; FR-006, BR-013, BR-014, AC-006
   describe('PointsChanged event (ADR-001, ADR-004)', () => {
     it('publishes PointsChanged exactly once per committed award, via tx.afterCommit', async () => {
       const handler = vi.fn<PointsChangedHandler>();
-      const svc = new PgEconomyService(clock, handler);
+      const svc = new PgEconomyService(pool, clock, handler);
       const userId = await newStudent();
 
       await withTransaction(pool, (tx) =>
@@ -305,7 +305,7 @@ describe('PgEconomyService (S4: ADR-002, ADR-003; FR-006, BR-013, BR-014, AC-006
 
     it('publishes PointsChanged once for each committed award in separate transactions', async () => {
       const handler = vi.fn<PointsChangedHandler>();
-      const svc = new PgEconomyService(clock, handler);
+      const svc = new PgEconomyService(pool, clock, handler);
       const userId = await newStudent();
 
       await withTransaction(pool, (tx) =>
@@ -320,7 +320,7 @@ describe('PgEconomyService (S4: ADR-002, ADR-003; FR-006, BR-013, BR-014, AC-006
 
     it('does NOT publish PointsChanged when the transaction rolls back (ADR-001)', async () => {
       const handler = vi.fn<PointsChangedHandler>();
-      const svc = new PgEconomyService(clock, handler);
+      const svc = new PgEconomyService(pool, clock, handler);
       const userId = await newStudent();
 
       await expect(
@@ -337,7 +337,7 @@ describe('PgEconomyService (S4: ADR-002, ADR-003; FR-006, BR-013, BR-014, AC-006
 
     it('does NOT publish PointsChanged for a duplicate award key', async () => {
       const handler = vi.fn<PointsChangedHandler>();
-      const svc = new PgEconomyService(clock, handler);
+      const svc = new PgEconomyService(pool, clock, handler);
       const userId = await newStudent();
       const input = { userId, key: `task:${userId}:dup`, points: 5, coins: 10 };
 

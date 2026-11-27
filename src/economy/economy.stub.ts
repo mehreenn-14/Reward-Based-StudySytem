@@ -3,14 +3,17 @@ import type { Tx } from '../shared/types.js';
 import {
   InsufficientCoins,
   InsufficientPoints,
+  InvalidEconomyAmount,
   WalletNotFound,
   type AppliedResult,
   type AwardInput,
   type ChallengeEscrowInput,
   type ChallengeSettlementOutcome,
   type EconomyService,
+  type PointsChangedHandler,
   type ResetDueResult,
   type SpendCoinsInput,
+  type WalletBalances,
 } from './economy.interface.js';
 
 export interface StubWalletState {
@@ -25,19 +28,36 @@ interface StubAwardRecord {
   createdAt: Date;
 }
 
+function assertWholeNumber(value: number, name: string, min: number): void {
+  if (!Number.isInteger(value) || value < min) {
+    throw new InvalidEconomyAmount(`${name} must be a whole number of at least ${min}`);
+  }
+}
+
+function assertKey(key: string): void {
+  if (typeof key !== 'string' || key.trim() === '') {
+    throw new InvalidEconomyAmount('key must be a non-empty string');
+  }
+}
+
 /**
- * In-memory stub implementing EconomyService for slices developed before S4 merges (plan.md §7).
- * Full behaviour for createWallet, award, spendCoins and isProcessed; minimal contract-tested
- * behaviour for escrow, settleEscrow, earnedPoints and resetDue.
+ * In-memory stub implementing EconomyService for tests (plan.md §7).
+ * Full behaviour for createWallet, getBalances, award, spendCoins and isProcessed; minimal
+ * contract-tested behaviour for escrow, settleEscrow, earnedPoints and resetDue.
  */
 export class InMemoryEconomyService implements EconomyService {
   private readonly wallets = new Map<string, StubWalletState>();
   private readonly processedKeys = new Set<string>();
   private readonly awards: StubAwardRecord[] = [];
   private readonly clock: Clock;
+  private readonly onPointsChanged: PointsChangedHandler;
 
-  constructor(clock: Clock = new SystemClock()) {
+  constructor(
+    clock: Clock = new SystemClock(),
+    onPointsChanged: PointsChangedHandler = () => undefined,
+  ) {
     this.clock = clock;
+    this.onPointsChanged = onPointsChanged;
   }
 
   async createWallet(_tx: Tx, userId: string): Promise<void> {
@@ -50,7 +70,21 @@ export class InMemoryEconomyService implements EconomyService {
     }
   }
 
-  async award(_tx: Tx, input: AwardInput): Promise<AppliedResult> {
+  async getBalances(userId: string): Promise<WalletBalances> {
+    const wallet = this.requireWallet(userId);
+    return {
+      points: wallet.pointsBalance,
+      stakedPoints: wallet.reservedPoints,
+      totalPoints: wallet.pointsBalance + wallet.reservedPoints,
+      coins: wallet.coinsBalance,
+    };
+  }
+
+  async award(tx: Tx, input: AwardInput): Promise<AppliedResult> {
+    assertKey(input.key);
+    assertWholeNumber(input.points, 'points', 0);
+    assertWholeNumber(input.coins, 'coins', 0);
+
     if (this.processedKeys.has(input.key)) {
       return { applied: false };
     }
@@ -64,15 +98,25 @@ export class InMemoryEconomyService implements EconomyService {
       points: input.points,
       createdAt: this.clock.now(),
     });
+
+    if (input.points > 0) {
+      const userId = input.userId;
+      const handler = this.onPointsChanged;
+      tx.afterCommit(() => handler({ userId }));
+    }
+
     return { applied: true };
   }
 
   async spendCoins(_tx: Tx, input: SpendCoinsInput): Promise<AppliedResult> {
+    assertKey(input.key);
+    assertWholeNumber(input.coins, 'coins', 1);
+
+    const wallet = this.requireWallet(input.userId);
     if (this.processedKeys.has(input.key)) {
       return { applied: false };
     }
 
-    const wallet = this.requireWallet(input.userId);
     if (wallet.coinsBalance < input.coins) {
       throw new InsufficientCoins();
     }
@@ -83,6 +127,7 @@ export class InMemoryEconomyService implements EconomyService {
   }
 
   async isProcessed(_tx: Tx, key: string): Promise<boolean> {
+    assertKey(key);
     return this.processedKeys.has(key);
   }
 

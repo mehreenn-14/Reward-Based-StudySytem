@@ -1,4 +1,13 @@
+import type { QueryResult, QueryResultRow } from 'pg';
 import type { Tx } from '../shared/types.js';
+import type { WalletBalances } from './economy.interface.js';
+
+interface Queryable {
+  query<R extends QueryResultRow = QueryResultRow>(
+    text: string,
+    values?: readonly unknown[],
+  ): Promise<QueryResult<R>>;
+}
 
 /**
  * Data access for EconomyService (ADR-001, ADR-002, ADR-003).
@@ -164,4 +173,32 @@ export async function debitCoins(tx: Tx, userId: string, coins: number): Promise
     [userId, coins],
   );
   return rows.length > 0;
+}
+
+/** Read-only lookup of a Student's wallet balances. Returns null when no wallet exists. */
+export async function selectWalletBalances(
+  queryable: Queryable,
+  userId: string,
+): Promise<WalletBalances | null> {
+  const { rows } = await queryable.query<{
+    points_balance: number;
+    reserved_points: number;
+    total_points: number;
+    coins_balance: number;
+  }>(
+    `SELECT points_balance, reserved_points, total_points, coins_balance
+     FROM wallets
+     WHERE user_id = $1`,
+    [userId],
+  );
+  const row = rows[0];
+  if (!row) {
+    return null;
+  }
+  return {
+    points: row.points_balance,
+    stakedPoints: row.reserved_points,
+    totalPoints: row.total_points,
+    coins: row.coins_balance,
+  };
 }
