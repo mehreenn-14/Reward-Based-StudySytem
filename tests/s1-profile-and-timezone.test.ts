@@ -5,7 +5,7 @@ import { InMemoryEconomyService } from '../src/economy/index.js';
 import { createApp } from '../src/presentation/app.js';
 import { ACCESS_TOKEN_COOKIE } from '../src/presentation/middleware/cookies.js';
 import { createLocalJoseJwtVerifier } from '../src/presentation/middleware/jwt-verifier.js';
-import type { ReminderService } from '../src/reminder/index.js';
+import { NoopReminderService } from '../src/reminder/index.js';
 import { FixedClock } from '../src/shared/clock.js';
 import type { Tx } from '../src/shared/types.js';
 import { createUserService, FakeAuthGateway } from '../src/user/index.js';
@@ -25,7 +25,7 @@ function getAccessCookie(res: request.Response): string {
   return found.split(';')[0]!;
 }
 
-class SpyReminderService implements ReminderService {
+class SpyReminderService extends NoopReminderService {
   readonly calls: Array<{ userId: string; newTimezone: string }> = [];
   shouldThrow = false;
 
