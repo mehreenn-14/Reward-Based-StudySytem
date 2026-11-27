@@ -7,6 +7,13 @@ export interface ProfileData {
   timezoneChangedAt: string | null;
 }
 
+export interface WalletBalancesData {
+  points: number;
+  stakedPoints: number;
+  totalPoints: number;
+  coins: number;
+}
+
 export type TaskPriority = 'HIGH' | 'MEDIUM' | 'LOW';
 export type TaskStatus = 'Completed' | 'Pending' | 'Overdue';
 
@@ -164,6 +171,10 @@ export function completeProfileSetup(
 
 export function changeTimezone(timezone: string): Promise<ProfileData> {
   return jsonRequest('/api/profile/timezone', 'PATCH', { timezone });
+}
+
+export function fetchWallet(): Promise<WalletBalancesData> {
+  return jsonRequest('/api/wallet', 'GET');
 }
 
 export async function fetchTasks(): Promise<TaskData[]> {
