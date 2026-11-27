@@ -1,17 +1,22 @@
+import type { Pool } from 'pg';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import { DomainError } from '../shared/errors.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
 import type { Tx } from '../shared/types.js';
 import {
   InsufficientCoins,
+  InvalidEconomyAmount,
   WalletNotFound,
   type AppliedResult,
   type AwardInput,
   type ChallengeEscrowInput,
   type ChallengeSettlementOutcome,
   type EconomyService,
+  type PointsChangedEvent,
+  type PointsChangedHandler,
   type ResetDueResult,
   type SpendCoinsInput,
+  type WalletBalances,
 } from './economy.interface.js';
 import {
   creditWallet,
@@ -21,19 +26,15 @@ import {
   ledgerKeyExists,
   lockWallet,
   resetWalletPoints,
+  selectWalletBalances,
   type LockedWallet,
 } from './economy.repository.js';
 
-/**
- * Event payload published via tx.afterCommit when total_points changes (ADR-004).
- * Published only after COMMIT, never inside the transaction and never on rollback.
- */
-export interface PointsChangedEvent {
-  userId: string;
-}
-
-/** Callback type for PointsChanged events (ADR-001, ADR-004). */
-export type PointsChangedHandler = (event: PointsChangedEvent) => void | Promise<void>;
+export {
+  InvalidEconomyAmount,
+  type PointsChangedEvent,
+  type PointsChangedHandler,
+};
 
 /**
  * Returns the fixed Points and Coins amounts for a Task completion award (BR-014).
@@ -44,12 +45,6 @@ export function taskAwardFor(priority: 'HIGH' | 'MEDIUM' | 'LOW'): { points: num
     points: DOMAIN_CONFIG.TASK_POINTS,
     coins: DOMAIN_CONFIG.TASK_COINS_BY_PRIORITY[priority],
   };
-}
-
-export class InvalidEconomyAmount extends DomainError {
-  constructor(message: string) {
-    super('INVALID_ECONOMY_AMOUNT', message, 400);
-  }
 }
 
 /** First day of the UTC League Month of the given instant, as YYYY-MM-DD (PRD BR-007, ADR-003). */
@@ -78,22 +73,30 @@ function notImplemented(method: string, slice: string): DomainError {
 }
 
 /**
- * Real PostgreSQL EconomyService (ADR-002). S4 delivers createWallet, award, spendCoins and
- * isProcessed, with the guarded stale-wallet reset inside award. It is the only code that
- * changes balances or inserts ledger rows (AGENTS.md §5), and it calls no other service.
- * Every method takes the orchestrating service's tx; the caller owns commit and rollback.
+ * Real PostgreSQL EconomyService (ADR-002). S4 delivers createWallet, getBalances, award,
+ * spendCoins and isProcessed, with the guarded stale-wallet reset inside award. It is the
+ * only code that changes balances or inserts ledger rows (AGENTS.md §5), and it calls no
+ * other service. Write methods take the orchestrating service's tx; the caller owns commit
+ * and rollback.
  */
 export class PgEconomyService implements EconomyService {
+  private readonly pool: Pool;
   private readonly clock: Clock;
   private readonly onPointsChanged: PointsChangedHandler;
 
   /**
-   * @param clock     Injected clock (defaults to SystemClock). Use FixedClock in tests.
+   * @param pool             PostgreSQL connection pool used for read-only queries (getBalances).
+   * @param clock            Injected clock (defaults to SystemClock). Use FixedClock in tests.
    * @param onPointsChanged  Called via tx.afterCommit after every successful award or escrow
    *                         that changes total_points (ADR-001, ADR-004). Defaults to a no-op
    *                         so callers that do not need the event need not pass one.
    */
-  constructor(clock: Clock = new SystemClock(), onPointsChanged: PointsChangedHandler = () => undefined) {
+  constructor(
+    pool: Pool,
+    clock: Clock = new SystemClock(),
+    onPointsChanged: PointsChangedHandler = () => undefined,
+  ) {
+    this.pool = pool;
     this.clock = clock;
     this.onPointsChanged = onPointsChanged;
   }
@@ -101,6 +104,15 @@ export class PgEconomyService implements EconomyService {
   /** Idempotent on userId. last_reset_month starts at the current UTC month so a new wallet is not reset twice. */
   async createWallet(tx: Tx, userId: string): Promise<void> {
     await insertWallet(tx, userId, utcMonthStart(this.clock.now()));
+  }
+
+  /** Read-only lookup of a Student's wallet balances. Changes nothing; throws WalletNotFound if absent. */
+  async getBalances(userId: string): Promise<WalletBalances> {
+    const balances = await selectWalletBalances(this.pool, userId);
+    if (!balances) {
+      throw new WalletNotFound(userId);
+    }
+    return balances;
   }
 
   async award(tx: Tx, input: AwardInput): Promise<AppliedResult> {
@@ -114,7 +126,7 @@ export class PgEconomyService implements EconomyService {
     }
 
     const now = this.clock.now();
-    await this.lockAndResetIfStale(tx, input.userId, now);
+    const { resetClearedPoints } = await this.lockAndResetIfStale(tx, input.userId, now);
 
     const inserted = await insertLedgerRow(tx, {
       userId: input.userId,
@@ -133,11 +145,13 @@ export class PgEconomyService implements EconomyService {
 
     await creditWallet(tx, input.userId, input.points, input.coins);
 
-    // Publish PointsChanged only after COMMIT, never inside the transaction (ADR-001, ADR-004).
+    // Publish PointsChanged only after COMMIT and only when total_points changed (ADR-001, ADR-004).
     // The callback is discarded by the transaction helper if the transaction rolls back.
-    const userId = input.userId;
-    const handler = this.onPointsChanged;
-    tx.afterCommit(() => handler({ userId }));
+    if (input.points > 0 || resetClearedPoints > 0) {
+      const userId = input.userId;
+      const handler = this.onPointsChanged;
+      tx.afterCommit(() => handler({ userId }));
+    }
 
     return { applied: true };
   }
@@ -215,15 +229,21 @@ export class PgEconomyService implements EconomyService {
    * staked Points, applies the single-wallet reset first (ADR-002 "Reset guard inside awards",
    * ADR-003). A wallet that still holds staked Points is left for the scheduler.
    */
-  private async lockAndResetIfStale(tx: Tx, userId: string, now: Date): Promise<LockedWallet> {
+  private async lockAndResetIfStale(
+    tx: Tx,
+    userId: string,
+    now: Date,
+  ): Promise<{ wallet: LockedWallet; resetClearedPoints: number }> {
     const monthStart = utcMonthStart(now);
     const wallet = await lockWallet(tx, userId, monthStart);
     if (!wallet) {
       throw new WalletNotFound(userId);
     }
+    let resetClearedPoints = 0;
     if (wallet.isStale && wallet.reservedPoints === 0) {
       await resetWalletPoints(tx, userId, monthStart, wallet.pointsBalance, now);
+      resetClearedPoints = wallet.pointsBalance;
     }
-    return wallet;
+    return { wallet, resetClearedPoints };
   }
 }

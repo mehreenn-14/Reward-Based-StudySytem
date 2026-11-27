@@ -5,6 +5,7 @@ import {
   completeProfileSetup,
   consumeReminderNotices,
   fetchMe,
+  fetchWallet,
   requestPasswordRecovery,
   signIn,
   signOut,
@@ -12,6 +13,7 @@ import {
   updatePasswordWithRecovery,
   type ProfileData,
   type ReminderFailureNoticeData,
+  type WalletBalancesData,
 } from './api';
 import { GoalsPage } from './GoalsPage';
 import { RemindersPage } from './RemindersPage';
@@ -452,10 +454,24 @@ function SignedInHomePage({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [failureNotices, setFailureNotices] = useState<ReminderFailureNoticeData[]>([]);
+  const [wallet, setWallet] = useState<WalletBalancesData | null>(null);
+
+  const refreshWallet = useCallback(async () => {
+    try {
+      const data = await fetchWallet();
+      setWallet(data);
+    } catch {
+      // Preserve last loaded balances if a background refresh fails
+    }
+  }, []);
 
   useEffect(() => {
     setTimezone(profile.userTimezone);
   }, [profile.userTimezone]);
+
+  useEffect(() => {
+    void refreshWallet();
+  }, [profile.id, refreshWallet]);
 
   useEffect(() => {
     let cancelled = false;
@@ -492,11 +508,36 @@ function SignedInHomePage({
 
   return (
     <main style={pageStyle}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>Study Platform</h1>
-        <button type="button" onClick={() => void onSignOut()}>
-          Sign Out
-        </button>
+      <header style={{ marginBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h1 style={{ marginBottom: '0.25rem' }}>Study Platform</h1>
+          <button type="button" onClick={() => void onSignOut()}>
+            Sign Out
+          </button>
+        </div>
+        <div
+          aria-label="Wallet balances"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+            fontSize: '0.9rem',
+            padding: '0.4rem 0.6rem',
+            background: '#f3f4f6',
+            border: '1px solid #e5e7eb',
+            borderRadius: '4px',
+          }}
+        >
+          <span>
+            Points: <strong>{wallet ? wallet.points : '—'}</strong>
+          </span>
+          <span>
+            Staked: <strong>{wallet ? wallet.stakedPoints : '—'}</strong>
+          </span>
+          <span>
+            Coins: <strong>{wallet ? wallet.coins : '—'}</strong>
+          </span>
+        </div>
       </header>
 
       <nav style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
@@ -565,7 +606,7 @@ function SignedInHomePage({
       )}
 
       {view === 'tasks' ? (
-        <TasksPage userTimezone={profile.userTimezone} />
+        <TasksPage userTimezone={profile.userTimezone} onTaskCompleted={refreshWallet} />
       ) : view === 'rewards' ? (
         <RewardsPage />
       ) : view === 'goals' ? (

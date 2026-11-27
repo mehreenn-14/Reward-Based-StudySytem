@@ -1,6 +1,10 @@
 import path from 'node:path';
 import { checkDatabaseHealth, createPool } from './data-access/db.js';
-import { InMemoryEconomyService } from './economy/index.js';
+import {
+  PgEconomyService,
+  type EconomyService,
+  type PointsChangedHandler,
+} from './economy/index.js';
 import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
 import { startReminderWorker } from './presentation/workers/reminder.worker.js';
@@ -37,8 +41,9 @@ if (config.emailAdapter === 'brevo') {
   emailService = new ConsoleEmailService();
 }
 
-// TODO(S4): replace InMemoryEconomyService stub with the real PostgreSQL EconomyService when S4 merges.
-const economyService = new InMemoryEconomyService(clock);
+// S11 wires LeaderboardBroadcaster into this PointsChanged hook (ADR-004).
+const onPointsChanged: PointsChangedHandler = () => undefined;
+const economyService: EconomyService = new PgEconomyService(pool, clock, onPointsChanged);
 const reminderService = createReminderService({ pool, emailService, clock });
 const taskService = createTaskService({ pool, economyService, clock });
 const rewardService = createRewardService({ pool });
@@ -79,6 +84,7 @@ const app = createApp({
   authMode: config.authMode,
   cookieSecure: config.cookieSecure,
   userService,
+  economyService,
   taskService,
   rewardService,
   reminderService,
