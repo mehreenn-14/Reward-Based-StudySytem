@@ -157,6 +157,7 @@ describe('S1 Provisioning, profile setup, display-name uniqueness, and timezone 
     expect(afterProbeRes.body.context).toEqual({
       userId: me1.body.id,
       userTimezone: 'Asia/Karachi',
+      userEmail: 'newuser@example.com',
       profileComplete: true,
     });
 

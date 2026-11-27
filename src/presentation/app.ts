@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type Router } from 'express';
+import type { ReminderService } from '../reminder/index.js';
 import type { RewardService } from '../reward/index.js';
 import type { AuthMode } from '../shared/config.js';
 import type { TaskService } from '../task/index.js';
@@ -12,6 +13,7 @@ import {
   type HealthChecker,
 } from './controllers/health.controller.js';
 import { createProfileRouter } from './controllers/profile.controller.js';
+import { createReminderRouter } from './controllers/reminder.controller.js';
 import { createRewardRouter } from './controllers/reward.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
@@ -30,6 +32,7 @@ export interface AppDependencies {
   userService?: UserService;
   taskService?: TaskService;
   rewardService?: RewardService;
+  reminderService?: ReminderService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -68,6 +71,10 @@ export function createApp(deps: AppDependencies): Express {
   if (deps.rewardService) {
     apiRouter.use('/rewards', createRewardRouter(deps.rewardService));
     apiRouter.use('/goals', createGoalRouter(deps.rewardService));
+  }
+
+  if (deps.reminderService) {
+    apiRouter.use('/reminders', createReminderRouter(deps.reminderService));
   }
 
   if (deps.mountApiRoutes) {
