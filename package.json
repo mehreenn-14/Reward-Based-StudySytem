@@ -10,6 +10,7 @@
     "build": "npm run build:server && npm run build:client",
     "start": "node dist/server/index.js",
     "migrate": "npm run build:server && node dist/server/data-access/migrate.js",
+    "reminders:requeue": "npm run build:server && node scripts/requeue-reminder.mjs",
     "typecheck": "tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "test": "vitest run"
   },
