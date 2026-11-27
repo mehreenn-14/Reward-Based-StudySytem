@@ -467,4 +467,92 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
       extractSqlReferencedTables(`UPDATE long_term_goals SET text = $1 WHERE id = $2`),
     ).toEqual(['long_term_goals']);
   });
+
+  it('enforces ReminderService boundaries: only ReminderService uses EmailService and only src/reminder touches reminder tables (S13, ADR-001, ADR-005)', () => {
+    const reminderTables = ['reminder_schedules', 'scheduled_reminders', 'system_alerts'] as const;
+
+    // Forbidden: reminder module importing any other service module
+    const reminderServiceFile = path.join(SRC_ROOT, 'reminder', 'reminder.service.ts');
+    for (const forbidden of ['user', 'economy', 'task', 'study', 'reward', 'challenge']) {
+      expect(
+        checkFileViolations(
+          reminderServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: any other service or presentation writing to reminder tables
+    for (const table of reminderTables) {
+      for (const other of ['user', 'economy', 'task', 'study', 'reward', 'challenge']) {
+        const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+        expect(
+          checkFileViolations(badFile, `const sql = 'INSERT INTO ${table} (id) VALUES ($1)';`),
+        ).toHaveLength(1);
+      }
+      const badController = path.join(
+        SRC_ROOT,
+        'presentation',
+        'controllers',
+        'reminder.controller.ts',
+      );
+      expect(
+        checkFileViolations(badController, `const sql = 'DELETE FROM ${table} WHERE id = $1';`),
+      ).toHaveLength(1);
+    }
+
+    // Actual src/reminder/* files import zero other service modules
+    const reminderFiles = collectTsFiles(path.join(SRC_ROOT, 'reminder'));
+    expect(reminderFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of reminderFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'reminder') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual([]);
+
+    // Only src/reminder may touch (read or write) reminder_schedules, scheduled_reminders, or system_alerts anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonReminderTableTouchers: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'reminder') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      const referenced = extractSqlReferencedTables(content);
+      for (const table of reminderTables) {
+        if (referenced.includes(table)) {
+          nonReminderTableTouchers.push(`${path.relative(SRC_ROOT, file).replace(/\\/g, '/')}:${table}`);
+        }
+      }
+    }
+    expect(nonReminderTableTouchers).toEqual([]);
+
+    // Only src/reminder (plus composition root src/index.ts wiring adapter choice) may reference EmailService or Brevo API
+    const nonReminderEmailUsers: string[] = [];
+    for (const file of allSrcFiles) {
+      const rel = path.relative(SRC_ROOT, file).replace(/\\/g, '/');
+      if (topLevelAreaOf(file) === 'reminder' || rel === 'index.ts') {
+        continue;
+      }
+      const content = stripComments(fs.readFileSync(file, 'utf8'));
+      if (/\b(?:EmailService|BrevoEmailService|ConsoleEmailService|EmailSendError)\b|api\.brevo\.com/.test(content)) {
+        nonReminderEmailUsers.push(rel);
+      }
+    }
+    expect(nonReminderEmailUsers).toEqual([]);
+
+    // Reminder worker in presentation never imports repositories, data-access, pg, or email adapters
+    const workerFile = path.join(SRC_ROOT, 'presentation', 'workers', 'reminder.worker.ts');
+    const workerContent = fs.readFileSync(workerFile, 'utf8');
+    expect(checkFileViolations(workerFile, workerContent)).toEqual([]);
+    expect(extractSqlReferencedTables(workerContent)).toEqual([]);
+  });
 });

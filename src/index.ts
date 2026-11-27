@@ -3,7 +3,13 @@ import { checkDatabaseHealth, createPool } from './data-access/db.js';
 import { InMemoryEconomyService } from './economy/index.js';
 import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
-import { NoopReminderService } from './reminder/index.js';
+import { startReminderWorker } from './presentation/workers/reminder.worker.js';
+import {
+  BrevoEmailService,
+  ConsoleEmailService,
+  createReminderService,
+  type EmailService,
+} from './reminder/index.js';
 import { createRewardService } from './reward/index.js';
 import { SystemClock } from './shared/clock.js';
 import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
@@ -15,9 +21,25 @@ const config = getAppConfig();
 const pool = createPool(config.databaseUrl);
 const clock = new SystemClock();
 
+let emailService: EmailService;
+if (config.emailAdapter === 'brevo') {
+  if (!config.brevoApiKey || !config.brevoSenderEmail) {
+    throw new Error(
+      'Brevo email configuration is incomplete: set BREVO_API_KEY and BREVO_SENDER_EMAIL in .env',
+    );
+  }
+  emailService = new BrevoEmailService({
+    apiKey: config.brevoApiKey,
+    senderEmail: config.brevoSenderEmail,
+    senderName: config.brevoSenderName,
+  });
+} else {
+  emailService = new ConsoleEmailService();
+}
+
 // TODO(S4): replace InMemoryEconomyService stub with the real PostgreSQL EconomyService when S4 merges.
 const economyService = new InMemoryEconomyService(clock);
-const reminderService = new NoopReminderService();
+const reminderService = createReminderService({ pool, emailService, clock });
 const taskService = createTaskService({ pool, economyService, clock });
 const rewardService = createRewardService({ pool });
 
@@ -59,15 +81,19 @@ const app = createApp({
   userService,
   taskService,
   rewardService,
+  reminderService,
   jwtVerifier,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });
+
+const reminderWorker = startReminderWorker(reminderService);
 
 const server = app.listen(config.port, () => {
   console.log(`Server listening on http://localhost:${config.port}`);
 });
 
 async function shutdown(): Promise<void> {
+  reminderWorker.stop();
   server.close(async () => {
     await pool.end();
     process.exit(0);

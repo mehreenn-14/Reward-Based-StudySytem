@@ -43,13 +43,19 @@ describe('Clock and named configuration constants', () => {
     expect(DOMAIN_CONFIG.REMINDER_LEASE_MINUTES).toBe(2);
     expect(DOMAIN_CONFIG.REMINDER_RETRY_BACKOFF_MINUTES).toEqual([1, 5, 30]);
     expect(DOMAIN_CONFIG.REMINDER_LATE_TOLERANCE_MINUTES).toBe(60);
+    expect(DOMAIN_CONFIG.REMINDER_WORKER_TICK_SECONDS).toBe(60);
+    expect(DOMAIN_CONFIG.REMINDER_WORKER_BATCH_SIZE).toBe(50);
+    expect(DOMAIN_CONFIG.BREVO_TIMEOUT_MS).toBe(15_000);
   });
 
-  it('getAppConfig defaults port to 3000 and authMode to supabase when unset', () => {
+  it('getAppConfig defaults port to 3000, authMode to supabase, and emailAdapter to console when unset', () => {
     const cfg = getAppConfig({});
     expect(cfg.port).toBe(3000);
     expect(cfg.authMode).toBe('supabase');
     expect(cfg.cookieSecure).toBe(false);
     expect(cfg.emailAdapter).toBe('console');
+    expect(cfg.brevoApiKey).toBeUndefined();
+    expect(cfg.brevoSenderEmail).toBeUndefined();
+    expect(cfg.brevoSenderName).toBe('Study Platform');
   });
 });

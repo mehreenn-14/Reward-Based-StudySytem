@@ -1,8 +1,8 @@
-# plan.md — Version 09
+# plan.md — Version 10
 
-**Date:** 2026-11-27 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2, S3, S4, S8 and S10 done; S9/S13 next (A), S11/S12 (B), S5 (C)
+**Date:** 2026-11-27 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2, S3, S4, S8, S10 and S13 done; S9 next (A), S11/S12 (B), S5 (C)
 
-plan.md is a living artefact. Every change creates a new saved version (`plan-v09.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
+plan.md is a living artefact. Every change creates a new saved version (`plan-v10.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
 
 ---
 
@@ -35,6 +35,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 - The free plans suit development and the demonstration only (ADR-005).
 - All PRD open questions are closed in Revision 4.
 - Technical abuse-prevention safeguard (not in PRD): Long-Term Goal text is limited to 1–500 trimmed characters (`GOAL_TEXT_MIN_LENGTH = 1`, `GOAL_TEXT_MAX_LENGTH = 500`); PRD FR-014 states "free text" with no upper bound.
+- S13 approved implementation assumptions and recorded ADR-005 deviation: `reminder_schedules.recipient_email` and `RequestContext.userEmail` (populated by auth middleware alongside `userId` and `userTimezone`) are used so `ReminderService` sends to the registered email without violating `ADR-001` (no `ReminderService → UserService` call and no undocumented read of `user_profiles`); one-off reminders already in the past (`<= clock.now()`) are rejected; non-existent DST spring-forward local times map to the first valid instant after the gap and ambiguous fall-back times use the first occurrence; failure notices use `POST /api/reminders/notices` (honouring `ADR-005`'s "No GET route changes data" rule); Brevo uses Node's built-in `fetch` with a 15-second `AbortSignal` timeout (`BREVO_TIMEOUT_MS = 15_000`) and no extra library.
 
 **Open issues**
 
@@ -42,9 +43,9 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 |---|---|---|
 | 1 | Stage 2 review of the context by the AI agent | **Done 2026-11-24.** Findings and resolutions are in §11 |
 | 2 | The Economy interface contract and its stub | **Done in S0** (signatures are in ADR-002) and agreed by all three members before any slice starts |
-| 3 | Library for sending through Brevo, lint and formatting tools | Raise through `AGENTS.md` §10 when needed. (`jose` and `@supabase/supabase-js` are decided, ADR-006, and added in S1) |
+| 3 | Library for sending through Brevo, lint and formatting tools | **Brevo resolved in S13:** uses Node's built-in `fetch` against Brevo's REST API (no extra library added). Lint/formatting tools remain undecided — raise through `AGENTS.md` §10 only if needed. (`jose` and `@supabase/supabase-js` are decided, ADR-006, and added in S1) |
 | 4 | Local PostgreSQL install or Docker Compose | **Done in S0:** local PostgreSQL installation recorded in the README |
-| 5 | Brevo sender verification and Supabase project setup must be done before S1 and S13 | **Supabase done in S1** (asymmetric `ES256` JWKS verified, redirect URLs configured); Brevo verification needed before S13 |
+| 5 | Brevo sender verification and Supabase project setup must be done before S1 and S13 | **Supabase done in S1** (asymmetric `ES256` JWKS verified, redirect URLs configured); S13 implemented with `EMAIL_ADAPTER=console` default and mocked-fetch Brevo adapter tests — Brevo sender verification needed only for Mehreen's manual live smoke test |
 | 6 | Supabase email: Brevo as custom SMTP, or email confirmation turned off for the demonstration (ADR-005) | **Decided in S1:** email confirmation turned off in Supabase. Brevo SMTP is needed only if non-team Students must receive recovery emails |
 | 7 | Supabase free projects pause after a week of inactivity | Keep the project active before the demo |
 | 8 | Exact deadline time | Check the D4 brief |
@@ -75,7 +76,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | S11 | Live leaderboard: top 10 plus own row | FR-007, NFR-004 | B | S4, S1 | HITL | 1 | Not started |
 | S7 | Streaks: set minimum, derived streak | FR-005, BR-005, BR-021 | C | S5 | AFK | 2 | Not started |
 | S12 | Scheduler (settle, reset, finalise timed-out sessions) and monthly reset (UTC) | FR-009, BR-007 | B | S4 (settle hook in S14b, finalise hook in S5) | HITL | 2 | Not started |
-| S13 | Email reminders: one-off, daily, rolling queue, retries, expiry, notice, timezone change | FR-011, BR-020 | A | S1 | HITL | 2 | Not started |
+| S13 | Email reminders: one-off, daily, rolling queue, retries, expiry, notice, timezone change | FR-011, BR-020 | A | S1 | HITL | 2 | Done |
 | S14a | Challenges: send (lookup by display name), accept with escrow, reject, cancel, restrictions | FR-010, BR-008 to BR-010, BR-018 | C (Economy check by B) | S1, S4 | HITL | 2 | Not started |
 | S14b | Challenge settlement: winner, tie | BR-010, BR-011 | C (Economy check by B) | S14a | HITL | 2 | Not started |
 | S10 | Long-Term Goals | FR-014 | A | S1 | AFK | 2 | Done |
@@ -128,7 +129,7 @@ Friday 27 Nov is the deadline day, not a buffer. **Feature freeze is Thursday ev
 - **Economy contract:** agreed by all three in S0 and changed only after telling the others.
 - **Leaderboard read.** B reads `user_profiles` for display names in `EconomyService`'s repository, which is the read-only exception recorded in ADR-001 (not a general permission).
 - **Scheduler.** B builds it in S12 with three idempotent steps: `settleDue()`, `resetDue()`, `finalizeTimedOut()`. At first only the reset runs. C adds `settleDue` when S14b is finished and `finalizeTimedOut` when S5 is finished.
-- **Alerts.** Code writes operator alerts only through `ReminderService.recordAlert`. Until S13 is merged, A provides it as a method that logs.
+- **Alerts.** Code writes operator alerts only through `ReminderService.recordAlert`. **Done in S13:** `PgReminderService.recordAlert` persists to `system_alerts` (`NoopReminderService.recordAlert` logs for non-S13 test stubs).
 - **Migrations.** Timestamp-prefixed (`YYYYMMDDHHmm_name.sql`). Each member writes migrations only for their own tables. The baseline tables are created in S0.
 
 ## 8. Implementation loop and quality gates (for every slice)
@@ -162,6 +163,7 @@ Loop: select slice → load context → refine criteria and tests → choose HIT
 | v07 | 2026-11-26 | S8 done (AFK): `rewards` migration (`202611261000_create_rewards.sql`, 5 columns: `id`, `user_id`, `title`, `cost INTEGER CHECK (cost >= 10)`, `created_at`; no Task column, no redeemed flag, no purchase history), `src/reward` module (`RewardRepository` private, `RewardService`, `RewardNotFoundError`, public `index.ts`; zero Economy or cross-service calls; technical PostgreSQL `INTEGER` upper bound `2,147,483,647` rejected with `400 VALIDATION_ERROR`), `/api/rewards` routes (`POST`, `GET`, `PATCH /:id`, `DELETE /:id`, protected, JSON-only, unknown fields rejected, `404` for other Students), minimal React Reward Store page (`RewardsPage.tsx` with create, inline edit, confirm-before-delete, linked from signed-in navigation), S8 key-check tests (`tests/s8-rewards.test.ts`), migration tests, and `RewardService` architecture checks (11 test files, 61 passing); recorded in `evidence/S8.md`. |
 | v08 | 2026-11-26 | S10 done (AFK, integrated with S8): `long_term_goals` migration (`202611261100_create_long_term_goals.sql`, 4 columns: `id`, `user_id`, `text` with trimmed 1–500 `CHECK`, `created_at`; no completion, Points, Coins, Task, or Reward columns), technical 500-character upper bound assumption recorded in §3 and `DOMAIN_CONFIG`, `src/reward` goals module (`GoalRepository` private, `RewardService` goal CRUD alongside S8 Reward Store methods, `GoalNotFoundError`, public `index.ts`; zero Economy or cross-service imports), `/api/goals` routes (`POST`, `GET` newest first, `PATCH /:id`, `DELETE /:id`, protected, JSON-only, unknown fields rejected, `404` for other Students), minimal React Long-Term Goals page (`GoalsPage.tsx` with create, inline edit, confirm-before-delete, linked from signed-in navigation), S10 key-check tests (`tests/s10-goals.test.ts`, asserting wallet and `economy_transactions` invariance), migration tests, and `RewardService` / `long_term_goals` architecture checks; recorded in `evidence/S10.md`. |
 | v09 | 2026-11-27 | S4 done (HITL): `PgEconomyService` in `src/economy` (SQL only in `economy.repository.ts`, no calls to other services) implementing the ADR-002 contract: `createWallet` (idempotent, `last_reset_month` from the injected clock), `award` (`INSERT … ON CONFLICT (award_key) DO NOTHING`, wallet updated only if a row was inserted, `{ applied }` result), `spendCoins` (conditional deduction, `InsufficientCoins`, repeated key charges once), `isProcessed`, the guarded stale-wallet reset inside `award` (`MONTHLY_RESET` ledger row, skipped when `reserved_points > 0`), `PointsChanged` published through `tx.afterCommit`, `taskAwardFor` helper reading 5 Points and 30/20/10 Coins from `DOMAIN_CONFIG`, typed `WalletNotFound`; `escrow`, `settleEscrow`, `earnedPoints`, `resetDue` and the leaderboard query remain for later slices. S4 key-check tests in `tests/economy-contract.test.ts` (34 tests) run against the real `studyplatform_test` database. **[Fill in from the real run before submitting: number of test files and tests passing from `npm test`; whether `InMemoryEconomyService` was replaced in S1 and S3; whether a `getWallet` read or any UI was added.]** Recorded in `evidence/S4.md`. |
+| v10 | 2026-11-27 | S13 done (HITL): forward-only migration `202611270000_create_reminders.sql` (`reminder_schedules`, `scheduled_reminders` with unique `idempotency_key`, `system_alerts`), `EmailService` interface with `ConsoleEmailService` (default, masks emails) and `BrevoEmailService` (Node built-in `fetch`, 15 s `AbortSignal` timeout, no new library), pure `Intl.DateTimeFormat` local-time/DST helper (`reminder.time.ts`), `PgReminderService` + private `ReminderRepository` (one-off/daily schedule CRUD with 1–100 char message and 10-schedule cap, rolling one-row-ahead expansion, startup sweep, claim-and-lease worker flow with `FOR UPDATE OF sr SKIP LOCKED`, 2-min lease + reaper, 1-hour expiry, 1/5/30-min retries + permanent-error skip, external send outside any transaction, public `recordAlert`, one-time `POST /api/reminders/notices`, real `rescheduleForTimezoneChange(tx, ...)` hook replacing S1 no-op, and operator `requeueReminder` + `scripts/requeue-reminder.mjs`), recorded ADR-005 deviation (`reminder_schedules.recipient_email` + `RequestContext.userEmail` via auth middleware), `/api/reminders` routes, presentation-layer reminder worker started only in `src/index.ts`, minimal React `RemindersPage.tsx` + one-time failure-notice banner, S13 key-check & mocked-fetch Brevo tests (`tests/s13-reminders.test.ts`), migration tests, and `EmailService`/reminder-table architecture checks (13 test files, 113 tests passing); recorded in `evidence/S13.md`. |
 
 ## 11. Stage 2 review: findings and resolutions
 

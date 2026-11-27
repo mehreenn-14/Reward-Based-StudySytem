@@ -33,6 +33,28 @@ export interface GoalData {
   createdAt: string;
 }
 
+export type ReminderKind = 'ONE_OFF' | 'DAILY';
+
+export interface ReminderScheduleData {
+  id: string;
+  kind: ReminderKind;
+  localDate: string | null;
+  localTime: string;
+  timezone: string;
+  message: string;
+  active: boolean;
+  nextDueAt: string | null;
+  createdAt: string;
+}
+
+export interface ReminderFailureNoticeData {
+  id: string;
+  scheduleId: string;
+  message: string;
+  dueAt: string;
+  lastError: string | null;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -206,4 +228,39 @@ export function updateGoal(goalId: string, input: { text: string }): Promise<Goa
 
 export async function deleteGoal(goalId: string): Promise<void> {
   await jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'DELETE', {});
+}
+
+export async function fetchReminders(): Promise<ReminderScheduleData[]> {
+  const res = await jsonRequest<{ reminders: ReminderScheduleData[] }>('/api/reminders', 'GET');
+  return res.reminders;
+}
+
+export function createReminder(input: {
+  kind: ReminderKind;
+  localDate?: string;
+  localTime: string;
+  message: string;
+}): Promise<ReminderScheduleData> {
+  const payload: Record<string, unknown> = {
+    kind: input.kind,
+    localTime: input.localTime,
+    message: input.message,
+  };
+  if (input.kind === 'ONE_OFF' && input.localDate !== undefined) {
+    payload.localDate = input.localDate;
+  }
+  return jsonRequest('/api/reminders', 'POST', payload);
+}
+
+export async function deleteReminder(scheduleId: string): Promise<void> {
+  await jsonRequest(`/api/reminders/${encodeURIComponent(scheduleId)}`, 'DELETE', {});
+}
+
+export async function consumeReminderNotices(): Promise<ReminderFailureNoticeData[]> {
+  const res = await jsonRequest<{ notices: ReminderFailureNoticeData[] }>(
+    '/api/reminders/notices',
+    'POST',
+    {},
+  );
+  return res.notices;
 }
