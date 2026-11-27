@@ -159,12 +159,23 @@ export class UserService {
     return toUserProfile(record);
   }
 
+  /**
+   * Loads or provisions the Student's profile and guarantees a wallet exists via the idempotent
+   * EconomyService.createWallet in the same transaction (ADR-001, ADR-002, ADR-005).
+   * Covers both first-time sign-ins and existing profiles created before S4 that lack a wallet.
+   */
   async getOrProvisionByAuthSubject(authSubject: string, email: string): Promise<UserProfile> {
-    const existing = await this.userRepository.findByAuthSubject(authSubject);
-    if (existing) {
-      return toUserProfile(existing);
-    }
-    return this.provisionUser(authSubject, email);
+    const record = await this.txManager.run(async (tx) => {
+      const existing = await this.userRepository.findByAuthSubject(authSubject, tx);
+      const profile =
+        existing ?? (await this.userRepository.insertIfAbsent(tx, authSubject, email));
+      if (profile.deletedAt === null) {
+        await this.economyService.createWallet(tx, profile.id);
+      }
+      return profile;
+    });
+
+    return toUserProfile(record);
   }
 
   async getProfile(userId: string): Promise<UserProfile> {

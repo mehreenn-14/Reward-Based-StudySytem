@@ -1,20 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type Router } from 'express';
+import type { EconomyService } from '../economy/index.js';
+import type { ReminderService } from '../reminder/index.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import type { RewardService } from '../reward/index.js';
 import type { AuthMode } from '../shared/config.js';
 import type { TaskService } from '../task/index.js';
 import type { UserService } from '../user/index.js';
 import { createAuthRouter } from './controllers/auth.controller.js';
+import { createGoalRouter } from './controllers/goal.controller.js';
 import {
   createHealthController,
   type HealthChecker,
 } from './controllers/health.controller.js';
 import { createLeaderboardRouter } from './controllers/leaderboard.controller.js';
 import { createProfileRouter } from './controllers/profile.controller.js';
+import { createReminderRouter } from './controllers/reminder.controller.js';
 import { createRewardRouter } from './controllers/reward.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
+import { createWalletRouter } from './controllers/wallet.controller.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
 import {
   createDevAuthMiddleware,
@@ -30,8 +35,10 @@ export interface AppDependencies {
   authMode: AuthMode;
   cookieSecure?: boolean;
   userService?: UserService;
+  economyService?: EconomyService;
   taskService?: TaskService;
   rewardService?: RewardService;
+  reminderService?: ReminderService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -65,12 +72,21 @@ export function createApp(deps: AppDependencies): Express {
     apiRouter.use(createProfileRouter(deps.userService));
   }
 
+  if (deps.economyService) {
+    apiRouter.use('/wallet', createWalletRouter(deps.economyService));
+  }
+
   if (deps.taskService) {
     apiRouter.use('/tasks', createTaskRouter(deps.taskService));
   }
 
   if (deps.rewardService) {
     apiRouter.use('/rewards', createRewardRouter(deps.rewardService));
+    apiRouter.use('/goals', createGoalRouter(deps.rewardService));
+  }
+
+  if (deps.reminderService) {
+    apiRouter.use('/reminders', createReminderRouter(deps.reminderService));
   }
 
   if (deps.leaderboardBroadcaster) {

@@ -7,6 +7,13 @@ export interface ProfileData {
   timezoneChangedAt: string | null;
 }
 
+export interface WalletBalancesData {
+  points: number;
+  stakedPoints: number;
+  totalPoints: number;
+  coins: number;
+}
+
 export type TaskPriority = 'HIGH' | 'MEDIUM' | 'LOW';
 export type TaskStatus = 'Completed' | 'Pending' | 'Overdue';
 
@@ -25,6 +32,34 @@ export interface RewardData {
   title: string;
   cost: number;
   createdAt: string;
+}
+
+export interface GoalData {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
+export type ReminderKind = 'ONE_OFF' | 'DAILY';
+
+export interface ReminderScheduleData {
+  id: string;
+  kind: ReminderKind;
+  localDate: string | null;
+  localTime: string;
+  timezone: string;
+  message: string;
+  active: boolean;
+  nextDueAt: string | null;
+  createdAt: string;
+}
+
+export interface ReminderFailureNoticeData {
+  id: string;
+  scheduleId: string;
+  message: string;
+  dueAt: string;
+  lastError: string | null;
 }
 
 export class ApiError extends Error {
@@ -138,6 +173,10 @@ export function changeTimezone(timezone: string): Promise<ProfileData> {
   return jsonRequest('/api/profile/timezone', 'PATCH', { timezone });
 }
 
+export function fetchWallet(): Promise<WalletBalancesData> {
+  return jsonRequest('/api/wallet', 'GET');
+}
+
 export async function fetchTasks(): Promise<TaskData[]> {
   const res = await jsonRequest<{ tasks: TaskData[] }>('/api/tasks', 'GET');
   return res.tasks;
@@ -183,4 +222,56 @@ export function updateReward(
 
 export async function deleteReward(rewardId: string): Promise<void> {
   await jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'DELETE', {});
+}
+
+export async function fetchGoals(): Promise<GoalData[]> {
+  const res = await jsonRequest<{ goals: GoalData[] }>('/api/goals', 'GET');
+  return res.goals;
+}
+
+export function createGoal(input: { text: string }): Promise<GoalData> {
+  return jsonRequest('/api/goals', 'POST', input);
+}
+
+export function updateGoal(goalId: string, input: { text: string }): Promise<GoalData> {
+  return jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'PATCH', input);
+}
+
+export async function deleteGoal(goalId: string): Promise<void> {
+  await jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'DELETE', {});
+}
+
+export async function fetchReminders(): Promise<ReminderScheduleData[]> {
+  const res = await jsonRequest<{ reminders: ReminderScheduleData[] }>('/api/reminders', 'GET');
+  return res.reminders;
+}
+
+export function createReminder(input: {
+  kind: ReminderKind;
+  localDate?: string;
+  localTime: string;
+  message: string;
+}): Promise<ReminderScheduleData> {
+  const payload: Record<string, unknown> = {
+    kind: input.kind,
+    localTime: input.localTime,
+    message: input.message,
+  };
+  if (input.kind === 'ONE_OFF' && input.localDate !== undefined) {
+    payload.localDate = input.localDate;
+  }
+  return jsonRequest('/api/reminders', 'POST', payload);
+}
+
+export async function deleteReminder(scheduleId: string): Promise<void> {
+  await jsonRequest(`/api/reminders/${encodeURIComponent(scheduleId)}`, 'DELETE', {});
+}
+
+export async function consumeReminderNotices(): Promise<ReminderFailureNoticeData[]> {
+  const res = await jsonRequest<{ notices: ReminderFailureNoticeData[] }>(
+    '/api/reminders/notices',
+    'POST',
+    {},
+  );
+  return res.notices;
 }

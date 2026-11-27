@@ -1,6 +1,7 @@
 export {
   InsufficientCoins,
   InsufficientPoints,
+  InvalidEconomyAmount,
   WalletNotFound,
   type AppliedResult,
   type AwardInput,
@@ -9,15 +10,15 @@ export {
   type EconomyService,
   type LeaderboardRow,
   type LeaderboardSnapshots,
+  type PointsChangedEvent,
+  type PointsChangedHandler,
   type ResetDueResult,
   type SpendCoinsInput,
+  type WalletBalances,
 } from './economy.interface.js';
 
 export {
   PgEconomyService,
-  InvalidEconomyAmount,
   taskAwardFor,
-  type PointsChangedEvent,
-  type PointsChangedHandler,
 } from './economy.service.js';
 export { InMemoryEconomyService } from './economy.stub.js';

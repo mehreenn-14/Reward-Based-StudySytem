@@ -11,6 +11,7 @@ import {
   type LeaderboardSnapshots,
   type ResetDueResult,
   type SpendCoinsInput,
+  type WalletBalances,
 } from '../src/economy/index.js';
 import { createApp } from '../src/presentation/app.js';
 import { ACCESS_TOKEN_COOKIE } from '../src/presentation/middleware/cookies.js';
@@ -77,6 +78,10 @@ class RecordingEconomyService implements EconomyService {
 
   createWallet(tx: Tx, userId: string): Promise<void> {
     return this.inner.createWallet(tx, userId);
+  }
+
+  getBalances(userId: string): Promise<WalletBalances> {
+    return this.inner.getBalances(userId);
   }
 
   getLeaderboard(connectedUserIds: string[]): Promise<LeaderboardSnapshots> {

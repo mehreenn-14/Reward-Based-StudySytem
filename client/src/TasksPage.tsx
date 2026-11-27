@@ -199,7 +199,13 @@ function TaskRow({
   );
 }
 
-export function TasksPage({ userTimezone }: { userTimezone: string }) {
+export function TasksPage({
+  userTimezone,
+  onTaskCompleted,
+}: {
+  userTimezone: string;
+  onTaskCompleted?: () => Promise<void> | void;
+}) {
   const [tasks, setTasks] = useState<TaskData[]>([]);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
@@ -263,7 +269,7 @@ export function TasksPage({ userTimezone }: { userTimezone: string }) {
     setError(null);
     try {
       await completeTask(taskId);
-      await loadTasks();
+      await Promise.all([loadTasks(), Promise.resolve(onTaskCompleted?.())]);
     } catch (err) {
       setError(errorMessageOf(err));
     }

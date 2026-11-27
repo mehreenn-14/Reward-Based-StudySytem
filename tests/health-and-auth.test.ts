@@ -4,6 +4,7 @@ import request from 'supertest';
 import { checkDatabaseHealth } from '../src/data-access/db.js';
 import { createApp } from '../src/presentation/app.js';
 import {
+  DEV_AUTH_DEFAULT_EMAIL,
   DEV_AUTH_DEFAULT_TIMEZONE,
   DEV_AUTH_DEFAULT_USER_ID,
 } from '../src/presentation/middleware/dev-auth.middleware.js';
@@ -75,6 +76,7 @@ describe('Health endpoint and dev auth stub (Key Check 4)', () => {
     expect(defaultRes.body).toEqual({
       userId: DEV_AUTH_DEFAULT_USER_ID,
       userTimezone: DEV_AUTH_DEFAULT_TIMEZONE,
+      userEmail: DEV_AUTH_DEFAULT_EMAIL,
       profileComplete: true,
     });
 
@@ -87,6 +89,7 @@ describe('Health endpoint and dev auth stub (Key Check 4)', () => {
     expect(customRes.body).toEqual({
       userId: '11111111-1111-1111-1111-111111111111',
       userTimezone: 'Asia/Karachi',
+      userEmail: DEV_AUTH_DEFAULT_EMAIL,
       profileComplete: true,
     });
 

@@ -1,5 +1,5 @@
 import { createServer, type Server } from 'node:http';
-import express from 'express';
+import express, { type Response } from 'express';
 import type { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -7,9 +7,14 @@ import { withTransaction } from '../src/data-access/tx.js';
 import { PgEconomyService } from '../src/economy/index.js';
 import { createApp } from '../src/presentation/app.js';
 import { createLeaderboardRouter } from '../src/presentation/controllers/leaderboard.controller.js';
+import { ACCESS_TOKEN_COOKIE } from '../src/presentation/middleware/cookies.js';
+import { createLocalJoseJwtVerifier } from '../src/presentation/middleware/jwt-verifier.js';
 import { LeaderboardBroadcaster } from '../src/presentation/sse/leaderboard-broadcaster.js';
+import { NoopReminderService } from '../src/reminder/index.js';
 import { FixedClock, SystemClock } from '../src/shared/clock.js';
 import { DOMAIN_CONFIG } from '../src/shared/config.js';
+import { createTaskService } from '../src/task/index.js';
+import { createUserService, FakeAuthGateway } from '../src/user/index.js';
 import {
   cleanTestTables,
   createTestPool,
@@ -155,7 +160,81 @@ describe('S11 live leaderboard (FR-007, NFR-004, AC-007, ADR-004)', () => {
   }
 
   function createEconomy(clock = new SystemClock()): PgEconomyService {
-    return new PgEconomyService(clock, undefined, pool);
+    return new PgEconomyService(pool, clock);
+  }
+
+  function getAccessCookie(res: request.Response): string {
+    const header = res.headers['set-cookie'];
+    const cookies = !header ? [] : Array.isArray(header) ? header : [header];
+    const found = cookies.find((c) => c.startsWith(`${ACCESS_TOKEN_COOKIE}=`));
+    if (!found) {
+      throw new Error('Missing access token cookie');
+    }
+    return found.split(';')[0]!;
+  }
+
+  async function connectSseWithCookie(url: string, cookie: string): Promise<SseConnection> {
+    const controller = new AbortController();
+    const response = await fetch(url, {
+      headers: { Cookie: cookie },
+      signal: controller.signal,
+    });
+    if (!response.ok || !response.body) {
+      throw new Error(`SSE connection failed with status ${response.status}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    return {
+      async nextFrame(timeoutMs) {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          const separator = buffer.indexOf('\n\n');
+          if (separator >= 0) {
+            const rawFrame = buffer.slice(0, separator);
+            buffer = buffer.slice(separator + 2);
+            const frame: SseFrame = { event: 'message', data: null };
+            for (const line of rawFrame.replace(/\r/g, '').split('\n')) {
+              if (line.startsWith('event:')) {
+                frame.event = line.slice('event:'.length).trim();
+              } else if (line.startsWith('data:')) {
+                frame.data = line.slice('data:'.length).trim();
+              }
+            }
+            if (frame.data !== null || frame.event !== 'message') {
+              return frame;
+            }
+            continue;
+          }
+
+          const remainingMs = deadline - Date.now();
+          let timeout: ReturnType<typeof setTimeout> | undefined;
+          const result = await Promise.race([
+            reader.read(),
+            new Promise<never>((_resolve, reject) => {
+              timeout = setTimeout(
+                () => reject(new Error('Timed out waiting for an SSE frame')),
+                remainingMs,
+              );
+            }),
+          ]).finally(() => {
+            if (timeout) {
+              clearTimeout(timeout);
+            }
+          });
+          if (result.done) {
+            throw new Error('SSE stream closed before the expected frame');
+          }
+          buffer += decoder.decode(result.value, { stream: true });
+        }
+        throw new Error('Timed out waiting for an SSE frame');
+      },
+      async close() {
+        await reader.cancel();
+      },
+    };
   }
 
   it.each([9, 10, 11])('returns top 10 plus one own row with %i eligible Students', async (count) => {
@@ -255,13 +334,9 @@ describe('S11 live leaderboard (FR-007, NFR-004, AC-007, ADR-004)', () => {
     ]);
     const events: string[] = [];
     const clock = new FixedClock('2026-11-27T00:00:00.000Z');
-    const economy = new PgEconomyService(
-      clock,
-      (event) => {
-        events.push(event.userId);
-      },
-      pool,
-    );
+    const economy = new PgEconomyService(pool, clock, (event) => {
+      events.push(event.userId);
+    });
 
     await withTransaction(pool, (tx) =>
       economy.award(tx, {
@@ -289,15 +364,11 @@ describe('S11 live leaderboard (FR-007, NFR-004, AC-007, ADR-004)', () => {
       clock,
     );
     const commitTimes: number[] = [];
-    economy = new PgEconomyService(
-      clock,
-      () => {
-        const committedAt = clock.now();
-        commitTimes.push(committedAt.getTime());
-        broadcaster.markDirty(committedAt);
-      },
-      pool,
-    );
+    economy = new PgEconomyService(pool, clock, () => {
+      const committedAt = clock.now();
+      commitTimes.push(committedAt.getTime());
+      broadcaster.markDirty(committedAt);
+    });
     const app = createApp({
       checkHealth: async () => true,
       authMode: 'dev',
@@ -363,6 +434,198 @@ describe('S11 live leaderboard (FR-007, NFR-004, AC-007, ADR-004)', () => {
     }
   });
 
+  it('rejects incomplete profiles with 409 PROFILE_INCOMPLETE on GET /api/leaderboard (ADR-001, ADR-004)', async () => {
+    const clock = new FixedClock('2026-11-27T10:00:00.000Z');
+    const authGateway = await FakeAuthGateway.create({ clock });
+    const economyService = new PgEconomyService(pool, clock);
+    const reminderService = new NoopReminderService();
+    const userService = createUserService({
+      pool,
+      economyService,
+      reminderService,
+      authGateway,
+      clock,
+      appBaseUrl: 'http://localhost:5173',
+    });
+    const jwtVerifier = createLocalJoseJwtVerifier({
+      jwks: authGateway.getJwks(),
+      issuer: authGateway.issuer,
+      clock,
+    });
+    const broadcaster = new LeaderboardBroadcaster(
+      (ids) => economyService.getLeaderboard(ids),
+      clock,
+    );
+    const app = createApp({
+      checkHealth: async () => true,
+      authMode: 'supabase',
+      userService,
+      economyService,
+      jwtVerifier,
+      leaderboardBroadcaster: broadcaster,
+      clock,
+    });
+
+    try {
+      const signUp = await request(app)
+        .post('/api/auth/sign-up')
+        .send({ email: 'incomplete-s11@example.com', password: 'password123' });
+      expect(signUp.status).toBe(201);
+      const cookie = getAccessCookie(signUp);
+
+      const response = await request(app).get('/api/leaderboard').set('Cookie', cookie);
+      expect(response.status).toBe(409);
+      expect(response.body.code).toBe('PROFILE_INCOMPLETE');
+    } finally {
+      broadcaster.shutdown();
+    }
+  });
+
+  it('pushes live SSE update with real cookie auth on Task completion and publishes nothing on rollback (FR-007, NFR-004, AC-007, ADR-001, ADR-004)', async () => {
+    const clock = new SystemClock();
+    const authGateway = await FakeAuthGateway.create({ clock });
+    let broadcaster: LeaderboardBroadcaster | undefined;
+    let pointsChangedCount = 0;
+    const economyService = new PgEconomyService(pool, clock, () => {
+      pointsChangedCount += 1;
+      broadcaster?.markDirty(clock.now());
+    });
+    broadcaster = new LeaderboardBroadcaster(
+      (ids) => economyService.getLeaderboard(ids),
+      clock,
+    );
+    const reminderService = new NoopReminderService();
+    const userService = createUserService({
+      pool,
+      economyService,
+      reminderService,
+      authGateway,
+      clock,
+      appBaseUrl: 'http://localhost:5173',
+    });
+    const taskService = createTaskService({ pool, economyService, clock });
+    const jwtVerifier = createLocalJoseJwtVerifier({
+      jwks: authGateway.getJwks(),
+      issuer: authGateway.issuer,
+      clock,
+    });
+    const app = createApp({
+      checkHealth: async () => true,
+      authMode: 'supabase',
+      cookieSecure: false,
+      userService,
+      economyService,
+      taskService,
+      jwtVerifier,
+      leaderboardBroadcaster: broadcaster,
+      clock,
+    });
+    const listener = await listen(app);
+    let connection: SseConnection | undefined;
+
+    try {
+      const signUpA = await request(app)
+        .post('/api/auth/sign-up')
+        .send({ email: 'viewer-s11@example.com', password: 'password123' });
+      expect(signUpA.status).toBe(201);
+      const cookieA = getAccessCookie(signUpA);
+      const setupA = await request(app)
+        .post('/api/profile/setup')
+        .set('Cookie', cookieA)
+        .send({ displayName: 'ViewerS11', timezone: 'UTC' });
+      expect(setupA.status).toBe(200);
+
+      const signUpB = await request(app)
+        .post('/api/auth/sign-up')
+        .send({ email: 'earner-s11@example.com', password: 'password123' });
+      expect(signUpB.status).toBe(201);
+      const cookieB = getAccessCookie(signUpB);
+      const setupB = await request(app)
+        .post('/api/profile/setup')
+        .set('Cookie', cookieB)
+        .send({ displayName: 'EarnerS11', timezone: 'UTC' });
+      expect(setupB.status).toBe(200);
+      const earnerId = setupB.body.id as string;
+
+      connection = await connectSseWithCookie(`${listener.baseUrl}/api/leaderboard`, cookieA);
+      const initialFrame = await connection.nextFrame(DOMAIN_CONFIG.LEADERBOARD_TICK_MS * 5);
+      const initialRows = (JSON.parse(initialFrame.data!) as { rows: { rank: number; displayName: string; totalPoints: number }[] }).rows;
+      expect(initialRows).toEqual([
+        { rank: 1, displayName: 'EarnerS11', totalPoints: 0 },
+        { rank: 1, displayName: 'ViewerS11', totalPoints: 0 },
+      ]);
+
+      // Rolled-back award must never publish PointsChanged or mark the broadcaster dirty
+      await expect(
+        withTransaction(pool, async (tx) => {
+          await economyService.award(tx, {
+            userId: earnerId,
+            key: 'rollback-s11-check',
+            points: 5,
+            coins: 30,
+          });
+          throw new Error('force rollback');
+        }),
+      ).rejects.toThrow('force rollback');
+      expect(pointsChangedCount).toBe(0);
+
+      // Completing a real Task commits Points -> tx.afterCommit -> SSE push within 5 seconds
+      const createdTask = await request(app)
+        .post('/api/tasks')
+        .set('Cookie', cookieB)
+        .send({ title: 'Live rank task', targetDate: '2026-11-27', priority: 'HIGH' });
+      expect(createdTask.status).toBe(201);
+
+      const completedTask = await request(app)
+        .post(`/api/tasks/${createdTask.body.id}/complete`)
+        .set('Cookie', cookieB)
+        .send({});
+      expect(completedTask.status).toBe(200);
+      expect(pointsChangedCount).toBe(1);
+
+      const updateFrame = await connection.nextFrame(DOMAIN_CONFIG.LEADERBOARD_MAX_UPDATE_MS);
+      const updatedRows = (JSON.parse(updateFrame.data!) as { rows: Record<string, unknown>[] }).rows;
+      expect(updatedRows).toEqual([
+        { rank: 1, displayName: 'EarnerS11', totalPoints: DOMAIN_CONFIG.TASK_POINTS },
+        { rank: 2, displayName: 'ViewerS11', totalPoints: 0 },
+      ]);
+      for (const row of updatedRows) {
+        expect(Object.keys(row).sort()).toEqual(['displayName', 'rank', 'totalPoints']);
+      }
+      expect(broadcaster.lastDeliveryLatencyMs).not.toBeNull();
+      expect(broadcaster.lastDeliveryLatencyMs!).toBeLessThanOrEqual(
+        DOMAIN_CONFIG.LEADERBOARD_MAX_UPDATE_MS,
+      );
+    } finally {
+      await connection?.close();
+      broadcaster.shutdown();
+      await listener.close();
+    }
+  });
+
+  it('returns 503 SERVICE_UNAVAILABLE when LEADERBOARD_MAX_CONNECTIONS is reached (ADR-004)', async () => {
+    const broadcaster = new LeaderboardBroadcaster(async () => ({}));
+    const app = createApp({
+      checkHealth: async () => true,
+      authMode: 'dev',
+      leaderboardBroadcaster: broadcaster,
+    });
+
+    try {
+      for (let i = 0; i < DOMAIN_CONFIG.LEADERBOARD_MAX_CONNECTIONS; i += 1) {
+        const fakeRes = { destroyed: true, writableEnded: true } as unknown as Response;
+        broadcaster.addClient({ userId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, res: fakeRes });
+      }
+      expect(broadcaster.clientCount).toBe(DOMAIN_CONFIG.LEADERBOARD_MAX_CONNECTIONS);
+
+      const response = await request(app).get('/api/leaderboard');
+      expect(response.status).toBe(503);
+      expect(response.body.code).toBe('SERVICE_UNAVAILABLE');
+    } finally {
+      broadcaster.shutdown();
+    }
+  });
+
   it('closes the stream at the authenticated token expiry', async () => {
     const clock = new FixedClock('2026-11-27T00:00:00.000Z');
     const broadcaster = new LeaderboardBroadcaster(async () => ({}), clock);
@@ -371,6 +634,7 @@ describe('S11 live leaderboard (FR-007, NFR-004, AC-007, ADR-004)', () => {
       req.context = {
         userId: '00000000-0000-0000-0000-000000000001',
         userTimezone: 'UTC',
+        userEmail: 'expiry@example.com',
         profileComplete: true,
       };
       req.authTokenExpiresAt = new Date(clock.now().getTime() + 50);

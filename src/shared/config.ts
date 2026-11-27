@@ -21,11 +21,14 @@ export const DOMAIN_CONFIG = {
   // Reward Store (BR-016)
   REWARD_MIN_COST_COINS: 10,
 
-  // Text length bounds (FR-002, BR-016, BR-017, BR-020)
+  // Text length bounds (FR-002, FR-014, BR-016, BR-017, BR-020)
   TASK_TITLE_MIN_LENGTH: 1,
   TASK_TITLE_MAX_LENGTH: 100,
   REWARD_TITLE_MIN_LENGTH: 1,
   REWARD_TITLE_MAX_LENGTH: 100,
+  // Technical safeguard (PRD FR-014 specifies "free text" with no stated upper limit)
+  GOAL_TEXT_MIN_LENGTH: 1,
+  GOAL_TEXT_MAX_LENGTH: 500,
   DISPLAY_NAME_MIN_LENGTH: 3,
   DISPLAY_NAME_MAX_LENGTH: 20,
   REMINDER_MESSAGE_MIN_LENGTH: 1,
@@ -36,6 +39,9 @@ export const DOMAIN_CONFIG = {
   REMINDER_LEASE_MINUTES: 2,
   REMINDER_RETRY_BACKOFF_MINUTES: [1, 5, 30] as const,
   REMINDER_LATE_TOLERANCE_MINUTES: 60,
+  REMINDER_WORKER_TICK_SECONDS: 60,
+  REMINDER_WORKER_BATCH_SIZE: 50,
+  BREVO_TIMEOUT_MS: 15_000,
 
   // Leaderboard (FR-007, ADR-004)
   LEADERBOARD_TOP_ROWS: 10,
@@ -78,6 +84,9 @@ export interface AppConfig {
   supabaseAnonKey: string | undefined;
   supabaseServiceRoleKey: string | undefined;
   emailAdapter: EmailAdapterMode;
+  brevoApiKey: string | undefined;
+  brevoSenderEmail: string | undefined;
+  brevoSenderName: string;
 }
 
 export function loadEnvFileIfExists(cwd: string = process.cwd()): void {
@@ -115,5 +124,8 @@ export function getAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     supabaseAnonKey: nonEmpty(env.SUPABASE_ANON_KEY),
     supabaseServiceRoleKey: nonEmpty(env.SUPABASE_SERVICE_ROLE_KEY),
     emailAdapter,
+    brevoApiKey: nonEmpty(env.BREVO_API_KEY),
+    brevoSenderEmail: nonEmpty(env.BREVO_SENDER_EMAIL),
+    brevoSenderName: nonEmpty(env.BREVO_SENDER_NAME) ?? 'Study Platform',
   };
 }

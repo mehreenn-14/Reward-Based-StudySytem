@@ -12,13 +12,13 @@ export function createLeaderboardRouter(
   router.get('/', (req: Request, res: Response) => {
     const context = req.context;
     if (!context) {
-      res.status(401).json({ error: 'UNAUTHORIZED', message: 'Authentication required' });
+      res.status(401).json({ code: 'UNAUTHORIZED', message: 'Authentication required' });
       return;
     }
 
     if (broadcaster.clientCount >= DOMAIN_CONFIG.LEADERBOARD_MAX_CONNECTIONS) {
       res.status(503).json({
-        error: 'SERVICE_UNAVAILABLE',
+        code: 'SERVICE_UNAVAILABLE',
         message: 'Too many leaderboard connections; please retry later',
       });
       return;

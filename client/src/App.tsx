@@ -3,20 +3,29 @@ import {
   ApiError,
   changeTimezone,
   completeProfileSetup,
+  consumeReminderNotices,
   fetchMe,
+  fetchWallet,
   requestPasswordRecovery,
   signIn,
   signOut,
   signUp,
   updatePasswordWithRecovery,
   type ProfileData,
+  type ReminderFailureNoticeData,
+  type WalletBalancesData,
 } from './api';
+import { GoalsPage } from './GoalsPage';
+import { RemindersPage } from './RemindersPage';
 import { RewardsPage } from './RewardsPage';
 import { TasksPage } from './TasksPage';
 import { LeaderboardPage } from './LeaderboardPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'tasks' | 'rewards' | 'leaderboard' | 'profile';
+type SignedInView = 'tasks' | 'rewards' | 'goals' | 'leaderboard' | 'reminders' | 'profile';
+
+// Deduplicates the one-time notice fetch across React StrictMode double-mounts per signed-in session.
+const noticeFetchCache = new Map<string, Promise<ReminderFailureNoticeData[]>>();
 
 interface RecoveryLinkParams {
   recoveryToken?: string;
@@ -445,10 +454,42 @@ function SignedInHomePage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [failureNotices, setFailureNotices] = useState<ReminderFailureNoticeData[]>([]);
+  const [wallet, setWallet] = useState<WalletBalancesData | null>(null);
+
+  const refreshWallet = useCallback(async () => {
+    try {
+      const data = await fetchWallet();
+      setWallet(data);
+    } catch {
+      // Preserve last loaded balances if a background refresh fails
+    }
+  }, []);
 
   useEffect(() => {
     setTimezone(profile.userTimezone);
   }, [profile.userTimezone]);
+
+  useEffect(() => {
+    void refreshWallet();
+  }, [profile.id, refreshWallet]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let pending = noticeFetchCache.get(profile.id);
+    if (!pending) {
+      pending = consumeReminderNotices().catch(() => []);
+      noticeFetchCache.set(profile.id, pending);
+    }
+    void pending.then((items) => {
+      if (!cancelled && items.length > 0) {
+        setFailureNotices(items);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id]);
 
   async function handleTimezoneChange(e: FormEvent) {
     e.preventDefault();
@@ -468,14 +509,39 @@ function SignedInHomePage({
 
   return (
     <main style={pageStyle}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>Study Platform</h1>
-        <button type="button" onClick={() => void onSignOut()}>
-          Sign Out
-        </button>
+      <header style={{ marginBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h1 style={{ marginBottom: '0.25rem' }}>Study Platform</h1>
+          <button type="button" onClick={() => void onSignOut()}>
+            Sign Out
+          </button>
+        </div>
+        <div
+          aria-label="Wallet balances"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+            fontSize: '0.9rem',
+            padding: '0.4rem 0.6rem',
+            background: '#f3f4f6',
+            border: '1px solid #e5e7eb',
+            borderRadius: '4px',
+          }}
+        >
+          <span>
+            Points: <strong>{wallet ? wallet.points : '—'}</strong>
+          </span>
+          <span>
+            Staked: <strong>{wallet ? wallet.stakedPoints : '—'}</strong>
+          </span>
+          <span>
+            Coins: <strong>{wallet ? wallet.coins : '—'}</strong>
+          </span>
+        </div>
       </header>
 
-      <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+      <nav style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
         <button
           type="button"
           onClick={() => setView('tasks')}
@@ -492,10 +558,24 @@ function SignedInHomePage({
         </button>
         <button
           type="button"
+          onClick={() => setView('goals')}
+          disabled={view === 'goals'}
+        >
+          Goals
+        </button>
+        <button
+          type="button"
           onClick={() => setView('leaderboard')}
           disabled={view === 'leaderboard'}
         >
           Leaderboard
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('reminders')}
+          disabled={view === 'reminders'}
+        >
+          Reminders
         </button>
         <button
           type="button"
@@ -506,12 +586,43 @@ function SignedInHomePage({
         </button>
       </nav>
 
+      {failureNotices.length > 0 && (
+        <div
+          role="alert"
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#991b1b',
+            padding: '0.75rem',
+            marginBottom: '1rem',
+          }}
+        >
+          <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600 }}>
+            {failureNotices.length === 1
+              ? 'A reminder email could not be delivered:'
+              : `${failureNotices.length} reminder emails could not be delivered:`}
+          </p>
+          <ul style={{ margin: '0 0 0.5rem 0', paddingLeft: '1.25rem' }}>
+            {failureNotices.map((item) => (
+              <li key={item.id}>{item.message}</li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => setFailureNotices([])}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {view === 'tasks' ? (
-        <TasksPage userTimezone={profile.userTimezone} />
+        <TasksPage userTimezone={profile.userTimezone} onTaskCompleted={refreshWallet} />
       ) : view === 'rewards' ? (
         <RewardsPage />
+      ) : view === 'goals' ? (
+        <GoalsPage />
       ) : view === 'leaderboard' ? (
         <LeaderboardPage />
+      ) : view === 'reminders' ? (
+        <RemindersPage userTimezone={profile.userTimezone} userEmail={profile.email} />
       ) : (
         <>
           <section>
@@ -597,6 +708,7 @@ export function App() {
 
   async function handleSignOut() {
     await signOut();
+    noticeFetchCache.clear();
     setProfile(null);
   }
 

@@ -1,10 +1,20 @@
 import path from 'node:path';
 import { checkDatabaseHealth, createPool } from './data-access/db.js';
-import { PgEconomyService } from './economy/index.js';
+import {
+  PgEconomyService,
+  type EconomyService,
+  type PointsChangedHandler,
+} from './economy/index.js';
 import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
 import { LeaderboardBroadcaster } from './presentation/sse/leaderboard-broadcaster.js';
-import { NoopReminderService } from './reminder/index.js';
+import { startReminderWorker } from './presentation/workers/reminder.worker.js';
+import {
+  BrevoEmailService,
+  ConsoleEmailService,
+  createReminderService,
+  type EmailService,
+} from './reminder/index.js';
 import { createRewardService } from './reward/index.js';
 import { SystemClock } from './shared/clock.js';
 import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
@@ -16,27 +26,35 @@ const config = getAppConfig();
 const pool = createPool(config.databaseUrl);
 const clock = new SystemClock();
 
-// S11: LeaderboardBroadcaster wired with an internal query callback (ADR-004).
-// The broadcaster never imports the repository directly (ADR-001 presentation rule).
-// The queryFn is created below after economyService is instantiated.
+let emailService: EmailService;
+if (config.emailAdapter === 'brevo') {
+  if (!config.brevoApiKey || !config.brevoSenderEmail) {
+    throw new Error(
+      'Brevo email configuration is incomplete: set BREVO_API_KEY and BREVO_SENDER_EMAIL in .env',
+    );
+  }
+  emailService = new BrevoEmailService({
+    apiKey: config.brevoApiKey,
+    senderEmail: config.brevoSenderEmail,
+    senderName: config.brevoSenderName,
+  });
+} else {
+  emailService = new ConsoleEmailService();
+}
+
+// S11: LeaderboardBroadcaster wired through EconomyService's PointsChanged hook (ADR-004).
+// The broadcaster never imports repositories directly (ADR-001 presentation rule).
 let broadcaster: LeaderboardBroadcaster | undefined;
-
-// Real PostgreSQL EconomyService (S4). The PointsChangedHandler calls broadcaster.markDirty()
-// after every committed award so the leaderboard is refreshed within 1 second (ADR-004, NFR-004).
-const economyService = new PgEconomyService(
-  clock,
-  () => broadcaster?.markDirty(clock.now()),
-  pool,
-);
-
-// Wire the broadcaster's query function to the internal method on PgEconomyService.
-// This keeps the presentation layer free of repository imports (ADR-001).
+const onPointsChanged: PointsChangedHandler = () => {
+  broadcaster?.markDirty(clock.now());
+};
+const economyService: EconomyService = new PgEconomyService(pool, clock, onPointsChanged);
 broadcaster = new LeaderboardBroadcaster(
   (connectedUserIds) => economyService.getLeaderboard(connectedUserIds),
   clock,
 );
 
-const reminderService = new NoopReminderService();
+const reminderService = createReminderService({ pool, emailService, clock });
 const taskService = createTaskService({ pool, economyService, clock });
 const rewardService = createRewardService({ pool });
 
@@ -76,13 +94,17 @@ const app = createApp({
   authMode: config.authMode,
   cookieSecure: config.cookieSecure,
   userService,
+  economyService,
   taskService,
   rewardService,
+  reminderService,
   jwtVerifier,
   leaderboardBroadcaster: broadcaster,
   clock,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });
+
+const reminderWorker = startReminderWorker(reminderService);
 
 const server = app.listen(config.port, () => {
   console.log(`Server listening on http://localhost:${config.port}`);
@@ -90,6 +112,7 @@ const server = app.listen(config.port, () => {
 
 async function shutdown(): Promise<void> {
   broadcaster?.shutdown();
+  reminderWorker.stop();
   server.close(async () => {
     await pool.end();
     process.exit(0);
