@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type Router } from 'express';
+import type { EconomyService } from '../economy/index.js';
 import type { ReminderService } from '../reminder/index.js';
 import type { RewardService } from '../reward/index.js';
 import type { AuthMode } from '../shared/config.js';
@@ -16,6 +17,7 @@ import { createProfileRouter } from './controllers/profile.controller.js';
 import { createReminderRouter } from './controllers/reminder.controller.js';
 import { createRewardRouter } from './controllers/reward.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
+import { createWalletRouter } from './controllers/wallet.controller.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
 import {
   createDevAuthMiddleware,
@@ -30,6 +32,7 @@ export interface AppDependencies {
   authMode: AuthMode;
   cookieSecure?: boolean;
   userService?: UserService;
+  economyService?: EconomyService;
   taskService?: TaskService;
   rewardService?: RewardService;
   reminderService?: ReminderService;
@@ -62,6 +65,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.userService) {
     apiRouter.use(createProfileRouter(deps.userService));
+  }
+
+  if (deps.economyService) {
+    apiRouter.use('/wallet', createWalletRouter(deps.economyService));
   }
 
   if (deps.taskService) {
