@@ -8,6 +8,7 @@
     "build:server": "tsc -p tsconfig.json",
     "build:client": "vite build",
     "build": "npm run build:server && npm run build:client",
+    "prestart": "npm run build",
     "start": "node dist/server/index.js",
     "migrate": "npm run build:server && node dist/server/data-access/migrate.js",
     "reminders:requeue": "npm run build:server && node scripts/requeue-reminder.mjs",
