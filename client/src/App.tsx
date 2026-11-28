@@ -646,7 +646,7 @@ function SignedInHomePage({
       )}
 
       {view === 'study' ? (
-        <StudyPage userTimezone={profile.userTimezone} />
+        <StudyPage userTimezone={profile.userTimezone} onStudyPaid={refreshWallet} />
       ) : view === 'tasks' ? (
         <TasksPage userTimezone={profile.userTimezone} onTaskCompleted={refreshWallet} />
       ) : view === 'rewards' ? (

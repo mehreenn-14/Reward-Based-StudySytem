@@ -320,11 +320,18 @@ export interface StudyDayEndedNotice {
   sessionId: string;
 }
 
+export interface StudyPaymentSummaryItem {
+  localDate: string;
+  coinsEarned: number;
+  pointsEarned: number;
+}
+
 export interface StudyStateData {
   session: StudySessionData | null;
   serverNow: string;
   localDate: string;
   todayMinutes: number;
+  payments?: StudyPaymentSummaryItem[];
   interruptedNotice: StudyInterruptedNotice | null;
   dayEndedNotice: StudyDayEndedNotice | null;
 }
