@@ -92,10 +92,10 @@ a {
   color: var(--color-teal-deep);
 }
 
-/* Reusable Light Glass Panel (default 0.86 opacity for all text & accents) */
+/* Reusable Light Glass Panel (0.86 opacity for all text & accents, thin gold inner line) */
 .glass-panel {
   position: relative;
-  border-radius: var(--radius-panel);
+  border-radius: 26px;
   padding: 1.5rem;
   color: var(--color-bark-ink);
 }
@@ -110,13 +110,17 @@ a {
   backdrop-filter: var(--blur-panel);
   -webkit-backdrop-filter: var(--blur-panel);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-panel);
+  box-shadow:
+    0 20px 46px rgba(33, 17, 10, 0.24),
+    0 4px 14px rgba(33, 17, 10, 0.14),
+    inset 0 0 0 2px rgba(225, 169, 72, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78);
   pointer-events: none;
 }
 
-/* Softer glass panel (0.76 opacity) — only for panels holding bark-ink text */
+/* Softer glass panel (0.74 opacity) — only for panels holding bark-ink text */
 .glass-panel--soft::before {
-  background: var(--glass-bg-soft);
+  background: rgba(255, 246, 234, 0.74);
 }
 
 /* Dark Glass Surface (top bar, side bar, card header strips, menus) */
