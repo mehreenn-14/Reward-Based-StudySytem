@@ -6,10 +6,12 @@ import type { ReminderService } from '../reminder/index.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import type { RewardService } from '../reward/index.js';
 import type { AuthMode } from '../shared/config.js';
+import type { ChallengeService } from '../challenge/index.js';
 import type { StudyService } from '../study/index.js';
 import type { TaskService } from '../task/index.js';
 import type { UserService } from '../user/index.js';
 import { createAuthRouter } from './controllers/auth.controller.js';
+import { createChallengeRouter } from './controllers/challenge.controller.js';
 import { createGoalRouter } from './controllers/goal.controller.js';
 import {
   createHealthController,
@@ -19,6 +21,7 @@ import { createLeaderboardRouter } from './controllers/leaderboard.controller.js
 import { createProfileRouter } from './controllers/profile.controller.js';
 import { createReminderRouter } from './controllers/reminder.controller.js';
 import { createRewardRouter } from './controllers/reward.controller.js';
+import { createStudentRouter } from './controllers/student.controller.js';
 import { createStudyRouter } from './controllers/study.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
 import { createWalletRouter } from './controllers/wallet.controller.js';
@@ -42,6 +45,7 @@ export interface AppDependencies {
   studyService?: StudyService;
   rewardService?: RewardService;
   reminderService?: ReminderService;
+  challengeService?: ChallengeService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -73,6 +77,7 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.userService) {
     apiRouter.use(createProfileRouter(deps.userService, deps.cookieSecure ?? false));
+    apiRouter.use('/students', createStudentRouter(deps.userService));
   }
 
   if (deps.economyService) {
@@ -94,6 +99,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.reminderService) {
     apiRouter.use('/reminders', createReminderRouter(deps.reminderService));
+  }
+
+  if (deps.challengeService) {
+    apiRouter.use('/challenges', createChallengeRouter(deps.challengeService));
   }
 
   if (deps.leaderboardBroadcaster) {
