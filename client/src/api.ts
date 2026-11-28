@@ -34,6 +34,11 @@ export interface RewardData {
   createdAt: string;
 }
 
+export interface BuyRewardResultData {
+  status: 'PURCHASED';
+  requestId: string;
+}
+
 export interface GoalData {
   id: string;
   text: string;
@@ -222,6 +227,10 @@ export function updateReward(
 
 export async function deleteReward(rewardId: string): Promise<void> {
   await jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'DELETE', {});
+}
+
+export function buyReward(rewardId: string, requestId: string): Promise<BuyRewardResultData> {
+  return jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}/buy`, 'POST', { requestId });
 }
 
 export async function fetchGoals(): Promise<GoalData[]> {

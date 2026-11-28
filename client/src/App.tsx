@@ -616,7 +616,7 @@ function SignedInHomePage({
       {view === 'tasks' ? (
         <TasksPage userTimezone={profile.userTimezone} onTaskCompleted={refreshWallet} />
       ) : view === 'rewards' ? (
-        <RewardsPage />
+        <RewardsPage onRewardPurchased={refreshWallet} />
       ) : view === 'goals' ? (
         <GoalsPage />
       ) : view === 'leaderboard' ? (
