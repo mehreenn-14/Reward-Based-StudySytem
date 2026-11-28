@@ -548,8 +548,8 @@ function SignedInHomePage({
   onAccountDeleted: () => void;
 }) {
   const [view, setView] = useState<SignedInView>('home');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const avatarWrapRef = useRef<HTMLDivElement | null>(null);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const overflowWrapRef = useRef<HTMLDivElement | null>(null);
   const [timezone, setTimezone] = useState(profile.userTimezone);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -579,17 +579,17 @@ function SignedInHomePage({
   }, [profile.id, refreshWallet]);
 
   useEffect(() => {
-    if (!menuOpen) {
+    if (!overflowOpen) {
       return;
     }
     function handleOutsideClick(event: MouseEvent) {
-      if (avatarWrapRef.current && !avatarWrapRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
+      if (overflowWrapRef.current && !overflowWrapRef.current.contains(event.target as Node)) {
+        setOverflowOpen(false);
       }
     }
     function handleEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        setMenuOpen(false);
+        setOverflowOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutsideClick);
@@ -598,7 +598,7 @@ function SignedInHomePage({
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [menuOpen]);
+  }, [overflowOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -635,7 +635,7 @@ function SignedInHomePage({
 
   function navigateTo(next: SignedInView) {
     setView(next);
-    setMenuOpen(false);
+    setOverflowOpen(false);
   }
 
   const avatarInitial = (profile.displayName?.trim().charAt(0) || 'S').toUpperCase();
@@ -645,227 +645,243 @@ function SignedInHomePage({
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
-      <header className="topbar glass-dark">
-        <div className="topbar__inner">
-          <h1 className="topbar__brand">Quill Quest</h1>
 
-          <nav className="topbar__nav" aria-label="Primary navigation">
-            <button
-              type="button"
-              className="topbar__tab"
-              aria-current={view === 'home' ? 'page' : undefined}
-              onClick={() => navigateTo('home')}
-            >
-              Home
-            </button>
-            <button
-              type="button"
-              className="topbar__tab"
-              aria-current={view === 'leaderboard' ? 'page' : undefined}
-              onClick={() => navigateTo('leaderboard')}
-            >
-              Leaderboard
-            </button>
-            <button
-              type="button"
-              className="topbar__tab"
-              aria-current={view === 'rewards' ? 'page' : undefined}
-              onClick={() => navigateTo('rewards')}
-            >
-              Store
-            </button>
-          </nav>
+      <aside className="rail-sidebar" aria-label="Primary navigation">
+        <div className="rail-profile">
+          <span className="rail-avatar-seal" aria-hidden="true">
+            {avatarInitial}
+          </span>
+          <span className="rail-profile__name" title={profile.displayName ?? undefined}>
+            {profile.displayName}
+          </span>
+        </div>
 
-          <div className="avatar-wrap" ref={avatarWrapRef}>
+        <nav className="rail-nav" aria-label="Pages">
+          <button
+            type="button"
+            className={`rail-item${view === 'home' ? ' rail-item--active' : ''}`}
+            aria-current={view === 'home' ? 'page' : undefined}
+            onClick={() => navigateTo('home')}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5" />
+              <path d="M5 9.5V20h14V9.5" />
+            </svg>
+            <span>Home</span>
+          </button>
+
+          <button
+            type="button"
+            className={`rail-item${view === 'tasks' ? ' rail-item--active' : ''}`}
+            aria-current={view === 'tasks' ? 'page' : undefined}
+            onClick={() => navigateTo('tasks')}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 11l3 3L22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            <span>Tasks</span>
+          </button>
+
+          <button
+            type="button"
+            className={`rail-item${view === 'study' ? ' rail-item--active' : ''}`}
+            aria-current={view === 'study' ? 'page' : undefined}
+            onClick={() => navigateTo('study')}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="13" r="8" />
+              <path d="M12 9v4l2.5 1.5" />
+              <path d="M9 2h6" />
+            </svg>
+            <span>Study</span>
+          </button>
+
+          <button
+            type="button"
+            className={`rail-item${view === 'leaderboard' ? ' rail-item--active' : ''}`}
+            aria-current={view === 'leaderboard' ? 'page' : undefined}
+            onClick={() => navigateTo('leaderboard')}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 9H4a2 2 0 0 1-2-2V5h4" />
+              <path d="M18 9h2a2 2 0 0 0 2-2V5h-4" />
+              <path d="M6 4h12v6a6 6 0 0 1-12 0V4Z" />
+              <path d="M12 16v4" />
+              <path d="M8 20h8" />
+            </svg>
+            <span>Leaderboard</span>
+          </button>
+
+          <button
+            type="button"
+            className={`rail-item${view === 'rewards' ? ' rail-item--active' : ''}`}
+            aria-current={view === 'rewards' ? 'page' : undefined}
+            onClick={() => navigateTo('rewards')}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+              <path d="M3 6h18" />
+              <path d="M16 10a4 4 0 0 1-8 0" />
+            </svg>
+            <span>Store</span>
+          </button>
+
+          <button
+            type="button"
+            className={`rail-item${view === 'goals' ? ' rail-item--active' : ''}`}
+            aria-current={view === 'goals' ? 'page' : undefined}
+            onClick={() => navigateTo('goals')}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="5" />
+              <circle cx="12" cy="12" r="1.5" />
+            </svg>
+            <span>Goals</span>
+          </button>
+
+          <button
+            type="button"
+            className={`rail-item${view === 'reminders' ? ' rail-item--active' : ''}`}
+            aria-current={view === 'reminders' ? 'page' : undefined}
+            onClick={() => navigateTo('reminders')}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span>Reminders</span>
+          </button>
+
+          <div className="rail-overflow-wrap" ref={overflowWrapRef}>
             <button
               type="button"
-              className="avatar-btn"
-              aria-label={`Account menu for ${profile.displayName ?? 'Student'}`}
+              className={`rail-item${view === 'profile' ? ' rail-item--active' : ''}`}
+              aria-label="More account options"
               aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={overflowOpen}
+              onClick={() => setOverflowOpen((prev) => !prev)}
             >
-              {avatarInitial}
+              <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="5" r="1.5" />
+                <circle cx="12" cy="12" r="1.5" />
+                <circle cx="12" cy="19" r="1.5" />
+              </svg>
+              <span>More</span>
             </button>
 
-            {menuOpen && (
-              <div className="avatar-menu glass-dark" role="menu" aria-label="More pages and account">
-                <div className="avatar-menu__header">
-                  <span className="avatar-menu__name">{profile.displayName}</span>
-                  {profile.email && <span className="avatar-menu__email">{profile.email}</span>}
-                </div>
-
+            {overflowOpen && (
+              <div className="rail-overflow-menu glass-dark" role="menu" aria-label="Account options">
                 <button
                   type="button"
                   role="menuitem"
-                  className="avatar-menu__item"
-                  aria-current={view === 'goals' ? 'page' : undefined}
-                  onClick={() => navigateTo('goals')}
-                >
-                  Goals
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="avatar-menu__item"
-                  aria-current={view === 'reminders' ? 'page' : undefined}
-                  onClick={() => navigateTo('reminders')}
-                >
-                  Reminders
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="avatar-menu__item"
-                  aria-current={view === 'tasks' ? 'page' : undefined}
-                  onClick={() => navigateTo('tasks')}
-                >
-                  Tasks
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="avatar-menu__item"
-                  aria-current={view === 'study' ? 'page' : undefined}
-                  onClick={() => navigateTo('study')}
-                >
-                  Study
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="avatar-menu__item"
-                  aria-current={view === 'profile' ? 'page' : undefined}
+                  className="rail-overflow-menu__item"
                   onClick={() => navigateTo('profile')}
                 >
-                  Profile
+                  Settings
                 </button>
-
-                <div className="avatar-menu__mobile-section">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="avatar-menu__item"
-                    aria-current={view === 'profile' ? 'page' : undefined}
-                    onClick={() => navigateTo('profile')}
-                  >
-                    Settings
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="avatar-menu__item"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void onSignOut();
-                    }}
-                  >
-                    Log out
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="rail-overflow-menu__item"
+                  onClick={() => {
+                    setOverflowOpen(false);
+                    void onSignOut();
+                  }}
+                >
+                  Log out
+                </button>
               </div>
             )}
           </div>
+        </nav>
+
+        <div className="rail-footer">
+          <button
+            type="button"
+            className={`rail-item${view === 'profile' ? ' rail-item--active' : ''}`}
+            aria-current={view === 'profile' ? 'page' : undefined}
+            onClick={() => navigateTo('profile')}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>Settings</span>
+          </button>
+
+          <button
+            type="button"
+            className="rail-item"
+            onClick={() => void onSignOut()}
+          >
+            <svg className="rail-item__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Log out</span>
+          </button>
         </div>
-      </header>
+      </aside>
 
-      <div className="app-body">
-        <aside className="app-sidebar glass-dark" aria-label="Account shortcuts">
-          <div className="app-sidebar__actions">
+      <div className="app-workspace">
+        <header className="floating-topbar glass-dark">
+          <div className="floating-topbar__inner">
+            <h1 className="floating-topbar__brand">QUILL QUEST</h1>
+
+            <div className="wallet-bar" aria-label="Wallet balances">
+              <div className="pill-capsule" aria-label={`Coins: ${wallet ? wallet.coins : 'loading'}`}>
+                <span className="pill-capsule__badge pill-capsule__badge--coins" aria-hidden="true">
+                  C
+                </span>
+                <span className="pill-capsule__divider" aria-hidden="true" />
+                <span className="pill-capsule__value">{wallet ? wallet.coins : '—'}</span>
+              </div>
+
+              <div
+                className="pill-capsule"
+                aria-label={`Points: ${wallet ? wallet.points : 'loading'}, Staked: ${wallet ? wallet.stakedPoints : 'loading'}`}
+              >
+                <span className="pill-capsule__badge pill-capsule__badge--points" aria-hidden="true">
+                  P
+                </span>
+                <span className="pill-capsule__divider" aria-hidden="true" />
+                <span className="pill-capsule__value">{wallet ? wallet.points : '—'}</span>
+                <span className="pill-capsule__sub">
+                  Staked: {wallet ? wallet.stakedPoints : '—'}
+                </span>
+              </div>
+            </div>
+
+            <span className="floating-topbar__spacer" aria-hidden="true" />
+          </div>
+        </header>
+
+        {failureNotices.length > 0 && (
+          <div role="alert" className="glass-panel feedback feedback--error failure-banner">
+            <p className="failure-banner__title">
+              {failureNotices.length === 1
+                ? 'A reminder email could not be delivered:'
+                : `${failureNotices.length} reminder emails could not be delivered:`}
+            </p>
+            <ul className="failure-banner__list">
+              {failureNotices.map((item) => (
+                <li key={item.id}>{item.message}</li>
+              ))}
+            </ul>
             <button
               type="button"
-              className="sidebar-btn"
-              onClick={() => void onSignOut()}
+              className="btn btn--soft btn--sm"
+              onClick={() => setFailureNotices([])}
             >
-              <svg
-                className="sidebar-btn__icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
-              <span>Log out</span>
-            </button>
-
-            <button
-              type="button"
-              className="sidebar-btn"
-              aria-current={view === 'profile' ? 'page' : undefined}
-              onClick={() => navigateTo('profile')}
-            >
-              <svg
-                className="sidebar-btn__icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
-              <span>Settings</span>
+              Dismiss
             </button>
           </div>
-        </aside>
+        )}
 
-        <div className="app-content">
-          <div className="wallet-bar" aria-label="Wallet balances">
-            <div className="pill-capsule" aria-label={`Coins: ${wallet ? wallet.coins : 'loading'}`}>
-              <span className="pill-capsule__badge pill-capsule__badge--coins" aria-hidden="true">
-                C
-              </span>
-              <span className="pill-capsule__divider" aria-hidden="true" />
-              <span className="pill-capsule__value">{wallet ? wallet.coins : '—'}</span>
-            </div>
-
-            <div
-              className="pill-capsule"
-              aria-label={`Points: ${wallet ? wallet.points : 'loading'}, Staked: ${wallet ? wallet.stakedPoints : 'loading'}`}
-            >
-              <span className="pill-capsule__badge pill-capsule__badge--points" aria-hidden="true">
-                P
-              </span>
-              <span className="pill-capsule__divider" aria-hidden="true" />
-              <span className="pill-capsule__value">{wallet ? wallet.points : '—'}</span>
-              <span className="pill-capsule__sub">
-                Staked: {wallet ? wallet.stakedPoints : '—'}
-              </span>
-            </div>
-          </div>
-
-          {failureNotices.length > 0 && (
-            <div role="alert" className="glass-panel feedback feedback--error failure-banner">
-              <p className="failure-banner__title">
-                {failureNotices.length === 1
-                  ? 'A reminder email could not be delivered:'
-                  : `${failureNotices.length} reminder emails could not be delivered:`}
-              </p>
-              <ul className="failure-banner__list">
-                {failureNotices.map((item) => (
-                  <li key={item.id}>{item.message}</li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                className="btn btn--soft btn--sm"
-                onClick={() => setFailureNotices([])}
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          <main id="main-content" className="app-main">
+        <main id="main-content" className="app-main">
             {view === 'home' ? (
               <div className="home-dashboard">
                 <HomeGoalsCluster onOpenGoals={() => navigateTo('goals')} />
@@ -1053,8 +1069,7 @@ function SignedInHomePage({
           </section>
         </div>
       )}
-          </main>
-        </div>
+        </main>
       </div>
     </div>
   );

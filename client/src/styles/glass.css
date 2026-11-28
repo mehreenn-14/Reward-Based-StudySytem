@@ -570,11 +570,13 @@ a:focus-visible,
 .pill-capsule__badge--coins {
   background: linear-gradient(180deg, var(--color-golden-light) 0%, var(--color-golden) 100%);
   color: var(--color-bark-ink);
+  border: 1px solid rgba(255, 246, 234, 0.78);
 }
 
 .pill-capsule__badge--points {
-  background: linear-gradient(180deg, var(--color-rose-deep) 0%, var(--color-rose-darker) 100%);
+  background: linear-gradient(180deg, var(--color-teal-deep) 0%, var(--color-teal-darker) 100%);
   color: var(--color-peach-cream);
+  border: 1px solid var(--color-gold-rim);
 }
 
 .pill-capsule__divider {
