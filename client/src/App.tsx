@@ -15,17 +15,12 @@ import {
   type ReminderFailureNoticeData,
   type WalletBalancesData,
 } from './api';
-import { GoalsPage } from './GoalsPage';
-import { RemindersPage } from './RemindersPage';
-import { RewardsPage } from './RewardsPage';
+import { StudyPage } from './StudyPage';
 import { TasksPage } from './TasksPage';
 import { LeaderboardPage } from './LeaderboardPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'tasks' | 'rewards' | 'goals' | 'leaderboard' | 'reminders' | 'profile';
-
-// Deduplicates the one-time notice fetch across React StrictMode double-mounts per signed-in session.
-const noticeFetchCache = new Map<string, Promise<ReminderFailureNoticeData[]>>();
+type SignedInView = 'study' | 'tasks' | 'profile';
 
 interface RecoveryLinkParams {
   recoveryToken?: string;
@@ -449,7 +444,7 @@ function SignedInHomePage({
   onUpdated: (updated: ProfileData) => void;
   onSignOut: () => Promise<void>;
 }) {
-  const [view, setView] = useState<SignedInView>('tasks');
+  const [view, setView] = useState<SignedInView>('study');
   const [timezone, setTimezone] = useState(profile.userTimezone);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -544,6 +539,13 @@ function SignedInHomePage({
       <nav style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
         <button
           type="button"
+          onClick={() => setView('study')}
+          disabled={view === 'study'}
+        >
+          Study
+        </button>
+        <button
+          type="button"
           onClick={() => setView('tasks')}
           disabled={view === 'tasks'}
         >
@@ -586,43 +588,10 @@ function SignedInHomePage({
         </button>
       </nav>
 
-      {failureNotices.length > 0 && (
-        <div
-          role="alert"
-          style={{
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#991b1b',
-            padding: '0.75rem',
-            marginBottom: '1rem',
-          }}
-        >
-          <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600 }}>
-            {failureNotices.length === 1
-              ? 'A reminder email could not be delivered:'
-              : `${failureNotices.length} reminder emails could not be delivered:`}
-          </p>
-          <ul style={{ margin: '0 0 0.5rem 0', paddingLeft: '1.25rem' }}>
-            {failureNotices.map((item) => (
-              <li key={item.id}>{item.message}</li>
-            ))}
-          </ul>
-          <button type="button" onClick={() => setFailureNotices([])}>
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {view === 'tasks' ? (
-        <TasksPage userTimezone={profile.userTimezone} onTaskCompleted={refreshWallet} />
-      ) : view === 'rewards' ? (
-        <RewardsPage onRewardPurchased={refreshWallet} />
-      ) : view === 'goals' ? (
-        <GoalsPage />
-      ) : view === 'leaderboard' ? (
-        <LeaderboardPage />
-      ) : view === 'reminders' ? (
-        <RemindersPage userTimezone={profile.userTimezone} userEmail={profile.email} />
+      {view === 'study' ? (
+        <StudyPage userTimezone={profile.userTimezone} />
+      ) : view === 'tasks' ? (
+        <TasksPage userTimezone={profile.userTimezone} />
       ) : (
         <>
           <section>

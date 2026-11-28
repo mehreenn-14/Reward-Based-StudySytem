@@ -6,6 +6,7 @@ import type { ReminderService } from '../reminder/index.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import type { RewardService } from '../reward/index.js';
 import type { AuthMode } from '../shared/config.js';
+import type { StudyService } from '../study/index.js';
 import type { TaskService } from '../task/index.js';
 import type { UserService } from '../user/index.js';
 import { createAuthRouter } from './controllers/auth.controller.js';
@@ -16,8 +17,7 @@ import {
 } from './controllers/health.controller.js';
 import { createLeaderboardRouter } from './controllers/leaderboard.controller.js';
 import { createProfileRouter } from './controllers/profile.controller.js';
-import { createReminderRouter } from './controllers/reminder.controller.js';
-import { createRewardRouter } from './controllers/reward.controller.js';
+import { createStudyRouter } from './controllers/study.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
 import { createWalletRouter } from './controllers/wallet.controller.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
@@ -37,8 +37,7 @@ export interface AppDependencies {
   userService?: UserService;
   economyService?: EconomyService;
   taskService?: TaskService;
-  rewardService?: RewardService;
-  reminderService?: ReminderService;
+  studyService?: StudyService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -80,20 +79,8 @@ export function createApp(deps: AppDependencies): Express {
     apiRouter.use('/tasks', createTaskRouter(deps.taskService));
   }
 
-  if (deps.rewardService) {
-    apiRouter.use('/rewards', createRewardRouter(deps.rewardService));
-    apiRouter.use('/goals', createGoalRouter(deps.rewardService));
-  }
-
-  if (deps.reminderService) {
-    apiRouter.use('/reminders', createReminderRouter(deps.reminderService));
-  }
-
-  if (deps.leaderboardBroadcaster) {
-    apiRouter.use(
-      '/leaderboard',
-      createLeaderboardRouter(deps.leaderboardBroadcaster, deps.clock ?? new SystemClock()),
-    );
+  if (deps.studyService) {
+    apiRouter.use('/study', createStudyRouter(deps.studyService));
   }
 
   if (deps.mountApiRoutes) {

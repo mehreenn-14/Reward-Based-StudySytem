@@ -9,8 +9,9 @@ import type {
 } from './reminder.interface.js';
 
 /**
- * Lightweight no-op ReminderService stub used by non-S13 unit/integration tests
- * that do not exercise reminders directly. Logs recordAlert calls per plan.md §7.
+ * No-op ReminderService hook until S13 implements email reminders (ADR-003, ADR-005).
+ * recordAlert logs to console so operator alerts surface during development
+ * without requiring a system_alerts table (created in S13).
  */
 export class NoopReminderService implements ReminderService {
   async createSchedule(
@@ -75,5 +76,10 @@ export class NoopReminderService implements ReminderService {
 
   async requeueReminder(_reminderId: string): Promise<boolean> {
     return false;
+  }
+
+  async recordAlert(category: string, detail: string): Promise<void> {
+    // TODO(S13): write to system_alerts table when ReminderService is fully implemented
+    console.error(`[OPERATOR ALERT] ${category}: ${detail}`);
   }
 }
