@@ -20,6 +20,7 @@ import {
   type ReminderFailureNoticeData,
   type WalletBalancesData,
 } from './api';
+import { AuthEntrance } from './AuthEntrance';
 import { GoalsPage } from './GoalsPage';
 import { HomeGoalsCluster } from './HomeGoalsCluster';
 import { LeaderboardPage } from './LeaderboardPage';
@@ -133,63 +134,60 @@ function ResetPasswordPage({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main className="auth-shell">
-      <div className="glass-panel auth-card">
-        <h1 className="auth-card__brand">Quill Quest</h1>
-        <h2 className="auth-card__subtitle">Reset Password</h2>
+    <AuthEntrance>
+      <h2 className="auth-card__subtitle">Reset Password</h2>
 
-        {updated ? (
-          <div>
-            <p className="feedback feedback--success">
-              Your password has been updated. You can now sign in with your new password.
-            </p>
-            <button type="button" className="btn btn--primary" onClick={onDone}>
-              Back to Sign In
-            </button>
-          </div>
-        ) : !hasToken ? (
-          <div>
+      {updated ? (
+        <div>
+          <p className="feedback feedback--success">
+            Your password has been updated. You can now sign in with your new password.
+          </p>
+          <button type="button" className="btn btn--primary btn--full" onClick={onDone}>
+            Back to Sign In
+          </button>
+        </div>
+      ) : !hasToken ? (
+        <div>
+          <p role="alert" className="feedback feedback--error">
+            {error ?? 'Missing or invalid password recovery link. Please request a new one.'}
+          </p>
+          <button type="button" className="btn btn--primary btn--full" onClick={onDone}>
+            Back to Sign In
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={(e) => void handleSubmit(e)}>
+          {error && (
             <p role="alert" className="feedback feedback--error">
-              {error ?? 'Missing or invalid password recovery link. Please request a new one.'}
+              {error}
             </p>
-            <button type="button" className="btn btn--primary" onClick={onDone}>
-              Back to Sign In
+          )}
+          <label className="field">
+            New password
+            <input
+              type="password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="input input--pill"
+              autoComplete="new-password"
+            />
+          </label>
+          <div className="auth-card__actions">
+            <button
+              type="submit"
+              disabled={submitting}
+              className={`btn btn--primary btn--full${submitting ? ' btn--loading' : ''}`}
+            >
+              {submitting ? 'Updating...' : 'Update password'}
+            </button>
+            <button type="button" className="btn btn--soft btn--full" onClick={onDone}>
+              Cancel
             </button>
           </div>
-        ) : (
-          <form onSubmit={(e) => void handleSubmit(e)}>
-            {error && (
-              <p role="alert" className="feedback feedback--error">
-                {error}
-              </p>
-            )}
-            <label className="field">
-              New password
-              <input
-                type="password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="input"
-                autoComplete="new-password"
-              />
-            </label>
-            <div className="auth-card__actions">
-              <button
-                type="submit"
-                disabled={submitting}
-                className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
-              >
-                {submitting ? 'Updating...' : 'Update password'}
-              </button>
-              <button type="button" className="btn btn--soft" onClick={onDone}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-    </main>
+        </form>
+      )}
+    </AuthEntrance>
   );
 }
 
@@ -269,181 +267,179 @@ function UnauthenticatedPages({
   }
 
   return (
-    <main className="auth-shell">
-      <div className="glass-panel auth-card">
-        <h1 className="auth-card__brand">Quill Quest</h1>
-
-        {view === 'sign-in' && (
-          <section>
-            <h2 className="auth-card__subtitle">Sign In</h2>
-            {error && (
-              <p role="alert" className="feedback feedback--error">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="feedback feedback--success">
-                {notice}
-              </p>
-            )}
-            <form onSubmit={(e) => void handleSignIn(e)}>
-              <label className="field">
-                Email
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="input"
-                  autoComplete="email"
-                />
-              </label>
-              <label className="field">
-                Password
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="input"
-                  autoComplete="current-password"
-                />
-              </label>
-              <div className="auth-card__actions">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
-                >
-                  {submitting ? 'Signing in...' : 'Sign In'}
-                </button>
-              </div>
-            </form>
-            <div className="auth-card__links">
+    <AuthEntrance>
+      {view === 'sign-in' && (
+        <section>
+          <h2 className="auth-card__subtitle">Sign In</h2>
+          {error && (
+            <p role="alert" className="feedback feedback--error">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="feedback feedback--success">
+              {notice}
+            </p>
+          )}
+          <form onSubmit={(e) => void handleSignIn(e)}>
+            <label className="field">
+              Email
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="input input--pill"
+                autoComplete="email"
+              />
+            </label>
+            <label className="field auth-field--tight">
+              Password
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input input--pill"
+                autoComplete="current-password"
+              />
+            </label>
+            <div className="auth-card__forgot-row">
               <button
                 type="button"
-                className="btn btn--link"
-                onClick={() => switchView('sign-up')}
-              >
-                Create an account
-              </button>
-              <button
-                type="button"
-                className="btn btn--link"
+                className="btn btn--link btn--sm"
                 onClick={() => switchView('forgot-password')}
               >
                 Forgot password?
               </button>
             </div>
-          </section>
-        )}
-
-        {view === 'sign-up' && (
-          <section>
-            <h2 className="auth-card__subtitle">Sign Up</h2>
-            {error && (
-              <p role="alert" className="feedback feedback--error">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="feedback feedback--success">
-                {notice}
-              </p>
-            )}
-            <form onSubmit={(e) => void handleSignUp(e)}>
-              <label className="field">
-                Email
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="input"
-                  autoComplete="email"
-                />
-              </label>
-              <label className="field">
-                Password
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="input"
-                  autoComplete="new-password"
-                />
-              </label>
-              <div className="auth-card__actions">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
-                >
-                  {submitting ? 'Creating account...' : 'Sign Up'}
-                </button>
-              </div>
-            </form>
-            <div className="auth-card__links">
+            <div className="auth-card__actions">
               <button
-                type="button"
-                className="btn btn--link"
-                onClick={() => switchView('sign-in')}
+                type="submit"
+                disabled={submitting}
+                className={`btn btn--primary btn--full${submitting ? ' btn--loading' : ''}`}
               >
-                Already have an account? Sign In
+                {submitting ? 'Signing in...' : 'Sign In'}
               </button>
             </div>
-          </section>
-        )}
+          </form>
+          <div className="auth-card__links auth-card__links--center">
+            <button
+              type="button"
+              className="btn btn--link"
+              onClick={() => switchView('sign-up')}
+            >
+              Create an account
+            </button>
+          </div>
+        </section>
+      )}
 
-        {view === 'forgot-password' && (
-          <section>
-            <h2 className="auth-card__subtitle">Forgot Password</h2>
-            {error && (
-              <p role="alert" className="feedback feedback--error">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="feedback feedback--success">
-                {notice}
-              </p>
-            )}
-            <form onSubmit={(e) => void handleRecover(e)}>
-              <label className="field">
-                Email
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="input"
-                  autoComplete="email"
-                />
-              </label>
-              <div className="auth-card__actions">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
-                >
-                  {submitting ? 'Sending...' : 'Send recovery link'}
-                </button>
-              </div>
-            </form>
-            <div className="auth-card__links">
+      {view === 'sign-up' && (
+        <section>
+          <h2 className="auth-card__subtitle">Sign Up</h2>
+          {error && (
+            <p role="alert" className="feedback feedback--error">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="feedback feedback--success">
+              {notice}
+            </p>
+          )}
+          <form onSubmit={(e) => void handleSignUp(e)}>
+            <label className="field">
+              Email
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="input input--pill"
+                autoComplete="email"
+              />
+            </label>
+            <label className="field">
+              Password
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input input--pill"
+                autoComplete="new-password"
+              />
+            </label>
+            <div className="auth-card__actions">
               <button
-                type="button"
-                className="btn btn--link"
-                onClick={() => switchView('sign-in')}
+                type="submit"
+                disabled={submitting}
+                className={`btn btn--primary btn--full${submitting ? ' btn--loading' : ''}`}
               >
-                Back to Sign In
+                {submitting ? 'Creating account...' : 'Sign Up'}
               </button>
             </div>
-          </section>
-        )}
-      </div>
-    </main>
+          </form>
+          <div className="auth-card__links auth-card__links--center">
+            <button
+              type="button"
+              className="btn btn--link"
+              onClick={() => switchView('sign-in')}
+            >
+              Already have an account? Sign In
+            </button>
+          </div>
+        </section>
+      )}
+
+      {view === 'forgot-password' && (
+        <section>
+          <h2 className="auth-card__subtitle">Forgot Password</h2>
+          {error && (
+            <p role="alert" className="feedback feedback--error">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="feedback feedback--success">
+              {notice}
+            </p>
+          )}
+          <form onSubmit={(e) => void handleRecover(e)}>
+            <label className="field">
+              Email
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="input input--pill"
+                autoComplete="email"
+              />
+            </label>
+            <div className="auth-card__actions">
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`btn btn--primary btn--full${submitting ? ' btn--loading' : ''}`}
+              >
+                {submitting ? 'Sending...' : 'Send recovery link'}
+              </button>
+            </div>
+          </form>
+          <div className="auth-card__links auth-card__links--center">
+            <button
+              type="button"
+              className="btn btn--link"
+              onClick={() => switchView('sign-in')}
+            >
+              Back to Sign In
+            </button>
+          </div>
+        </section>
+      )}
+    </AuthEntrance>
   );
 }
 
@@ -478,59 +474,60 @@ function ProfileSetupPage({
   }
 
   return (
-    <main className="auth-shell">
-      <div className="glass-panel auth-card">
-        <h1 className="auth-card__brand">Quill Quest</h1>
-        <h2 className="auth-card__subtitle">Profile Setup</h2>
-        <p className="page-panel__intro">
-          Signed in as <strong>{profile.email}</strong>. Choose your display name and confirm your
-          timezone.
+    <AuthEntrance>
+      <h2 className="auth-card__subtitle">Profile Setup</h2>
+      <p className="page-panel__intro">
+        Signed in as <strong>{profile.email}</strong>. Choose your display name and confirm your
+        timezone.
+      </p>
+      {error && (
+        <p role="alert" className="feedback feedback--error">
+          {error}
         </p>
-        {error && (
-          <p role="alert" className="feedback feedback--error">
-            {error}
-          </p>
-        )}
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          <label className="field">
-            Display name (3–20 characters)
-            <input
-              type="text"
-              required
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              className="input"
-            />
-          </label>
-          <label className="field">
-            Timezone
-            <select
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="select"
-            >
-              {timezones.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="auth-card__actions">
-            <button
-              type="submit"
-              disabled={submitting}
-              className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
-            >
-              {submitting ? 'Saving...' : 'Complete setup'}
-            </button>
-            <button type="button" className="btn btn--soft" onClick={() => void onSignOut()}>
-              Log out
-            </button>
-          </div>
-        </form>
-      </div>
-    </main>
+      )}
+      <form onSubmit={(e) => void handleSubmit(e)}>
+        <label className="field">
+          Display name (3–20 characters)
+          <input
+            type="text"
+            required
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            className="input input--pill"
+          />
+        </label>
+        <label className="field">
+          Timezone
+          <select
+            value={timezone}
+            onChange={(e) => setTimezone(e.target.value)}
+            className="select select--pill"
+          >
+            {timezones.map((tz) => (
+              <option key={tz} value={tz}>
+                {tz}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="auth-card__actions">
+          <button
+            type="submit"
+            disabled={submitting}
+            className={`btn btn--primary btn--full${submitting ? ' btn--loading' : ''}`}
+          >
+            {submitting ? 'Saving...' : 'Complete setup'}
+          </button>
+          <button
+            type="button"
+            className="btn btn--soft btn--full"
+            onClick={() => void onSignOut()}
+          >
+            Log out
+          </button>
+        </div>
+      </form>
+    </AuthEntrance>
   );
 }
 
@@ -1132,12 +1129,9 @@ export function App() {
 
   if (loading) {
     return (
-      <main className="auth-shell">
-        <div className="glass-panel auth-card">
-          <h1 className="auth-card__brand">Quill Quest</h1>
-          <p className="state-box">Loading...</p>
-        </div>
-      </main>
+      <AuthEntrance>
+        <p className="state-box">Loading...</p>
+      </AuthEntrance>
     );
   }
 

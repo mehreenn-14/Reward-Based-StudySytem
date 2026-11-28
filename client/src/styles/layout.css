@@ -307,41 +307,208 @@
   padding-left: 1.25rem;
 }
 
-/* Unauthenticated & Profile Setup Centred Card */
+/* ==========================================================================
+   Unauthenticated, Reset & Profile Setup Centred Card + Sword Entrance
+   ========================================================================== */
+
 .auth-shell {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2rem 1rem;
+  padding: 2rem 1rem 2.5rem;
+  overflow-x: clip;
 }
 
-.auth-card {
+.auth-stage {
   width: 100%;
-  max-width: 460px;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-.auth-card__brand {
+.auth-hero {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 96px;
+  margin-bottom: 1.15rem;
+}
+
+/* Crossed Swords Emblem (decorative, aria-hidden, pointer-events: none) */
+.auth-emblem {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 190px;
+  height: 150px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+}
+
+.auth-sword {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 44px;
+  height: 150px;
+  margin-left: -22px;
+  transform-origin: 50% 56%;
+  opacity: 0;
+}
+
+.auth-sword__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 6px 12px rgba(33, 17, 10, 0.55));
+}
+
+.auth-sword--left {
+  animation:
+    qq-sword-left 700ms cubic-bezier(0.22, 1, 0.36, 1) 200ms forwards,
+    qq-emblem-shimmer 4.5s ease-in-out 2200ms infinite;
+}
+
+.auth-sword--right {
+  animation:
+    qq-sword-right 700ms cubic-bezier(0.22, 1, 0.36, 1) 200ms forwards,
+    qq-emblem-shimmer 4.5s ease-in-out 2200ms infinite;
+}
+
+/* Brief metallic clash flash + 8 gold sparks */
+.auth-clash-flash {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  width: 58px;
+  height: 58px;
+  margin-left: -29px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 240, 192, 0.55) 45%, rgba(255, 240, 192, 0) 75%);
+  opacity: 0;
+  transform: scale(0.2);
+  animation: qq-clash-flash 380ms ease-out 820ms forwards;
+}
+
+.auth-spark {
+  position: absolute;
+  top: 90px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8d6 0%, #e1a948 70%, #9c681c 100%);
+  opacity: 0;
+  animation: qq-spark-burst 620ms cubic-bezier(0.16, 1, 0.3, 1) 840ms forwards;
+}
+
+.auth-spark--1 { --sx: -64px; --sy: -42px; }
+.auth-spark--2 { --sx: 64px; --sy: -40px; }
+.auth-spark--3 { --sx: -78px; --sy: 6px; }
+.auth-spark--4 { --sx: 78px; --sy: 8px; }
+.auth-spark--5 { --sx: -46px; --sy: -64px; }
+.auth-spark--6 { --sx: 48px; --sy: -62px; }
+.auth-spark--7 { --sx: -48px; --sy: 40px; }
+.auth-spark--8 { --sx: 50px; --sy: 38px; }
+
+/* Gold-gradient QUILL QUEST hero title dropping from above */
+.auth-hero-title {
+  position: relative;
+  margin: 0;
   text-align: center;
   font-family: var(--font-heading);
-  font-size: clamp(1.9rem, 4vw, 2.5rem);
-  letter-spacing: 0.08em;
+  font-size: clamp(2.15rem, 5vw, 3rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--color-rose-deep);
-  margin: 0 0 0.25rem 0;
+  line-height: 1.1;
+  opacity: 0;
+  transform: translateY(-48px);
+  animation: qq-title-drop 600ms cubic-bezier(0.22, 1.28, 0.36, 1) 900ms forwards;
+  filter: drop-shadow(0 4px 10px rgba(33, 17, 10, 0.78)) drop-shadow(0 1px 2px rgba(33, 17, 10, 0.9));
+}
+
+.auth-hero-title__text {
+  position: relative;
+  display: inline-block;
+  background: linear-gradient(
+    180deg,
+    #fff7d4 0%,
+    #f3c96b 42%,
+    #e1a948 72%,
+    #c78d2d 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  overflow: hidden;
+}
+
+.auth-hero-title__text::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
+  transform: skewX(-24deg) translateX(0);
+  opacity: 0;
+  animation: qq-title-sweep 650ms ease-in-out 1350ms forwards;
+  pointer-events: none;
+}
+
+/* Centred Frosted-Glass Login Card */
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 30px;
+  padding: 1.75rem 1.85rem 1.65rem;
+}
+
+.auth-card::before {
+  background: rgba(255, 246, 234, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 22px 50px rgba(33, 17, 10, 0.34),
+    inset 0 0 0 2px rgba(225, 169, 72, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.auth-card--entrance {
+  opacity: 0;
+  transform: translateY(28px);
+  animation: qq-card-rise 700ms cubic-bezier(0.22, 1.12, 0.36, 1) 1500ms forwards;
 }
 
 .auth-card__subtitle {
   text-align: center;
   margin: 0 0 1.25rem 0;
-  color: var(--color-trunk-brown);
+  font-size: 1.6rem;
+  color: var(--color-rose-darker);
+}
+
+.auth-field--tight {
+  margin-bottom: 0.25rem;
+}
+
+.auth-card__forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.65rem;
 }
 
 .auth-card__actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 0.65rem;
-  margin-top: 1rem;
+  margin-top: 0.85rem;
 }
 
 .auth-card__links {
@@ -349,9 +516,193 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-top: 1.15rem;
+  margin-top: 1.1rem;
   padding-top: 0.85rem;
   border-top: 1px solid var(--glass-row-border);
+}
+
+.auth-card__links--center {
+  justify-content: center;
+}
+
+.input--pill,
+.select--pill {
+  border-radius: var(--radius-pill);
+  padding-left: 1.2rem;
+  padding-right: 1.2rem;
+}
+
+.select--pill {
+  padding-right: 2.6rem;
+}
+
+.btn--full {
+  width: 100%;
+}
+
+/* Entrance Keyframes (transform & opacity only) */
+@keyframes qq-sword-left {
+  0% {
+    opacity: 0;
+    transform: translate(-180px, -60px) rotate(-135deg) scale(0.85);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-4px, 0) rotate(38deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-8px, 0) rotate(34deg) scale(1);
+  }
+}
+
+@keyframes qq-sword-right {
+  0% {
+    opacity: 0;
+    transform: translate(180px, -60px) scaleX(-1) rotate(-135deg) scale(0.85);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(4px, 0) scaleX(-1) rotate(38deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(8px, 0) scaleX(-1) rotate(34deg) scale(1);
+  }
+}
+
+@keyframes qq-clash-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+@keyframes qq-spark-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  70% {
+    opacity: 0.9;
+    transform: translate(var(--sx), var(--sy)) scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--sx) * 1.2), calc(var(--sy) * 1.2)) scale(0.2);
+  }
+}
+
+@keyframes qq-title-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-48px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes qq-title-sweep {
+  0% {
+    opacity: 0;
+    transform: skewX(-24deg) translateX(0);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: skewX(-24deg) translateX(460%);
+  }
+}
+
+@keyframes qq-card-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes qq-emblem-shimmer {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-hero {
+    padding-top: 78px;
+  }
+
+  .auth-emblem {
+    width: 146px;
+    height: 118px;
+  }
+
+  .auth-sword {
+    width: 34px;
+    height: 118px;
+    margin-left: -17px;
+  }
+
+  .auth-card {
+    padding: 1.35rem 1.2rem;
+    border-radius: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-sword--left {
+    animation: none;
+    opacity: 1;
+    transform: translate(-8px, 0) rotate(34deg);
+  }
+
+  .auth-sword--right {
+    animation: none;
+    opacity: 1;
+    transform: translate(8px, 0) scaleX(-1) rotate(34deg);
+  }
+
+  .auth-clash-flash,
+  .auth-spark,
+  .auth-hero-title__text::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .auth-hero-title,
+  .auth-card--entrance {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ==========================================================================
