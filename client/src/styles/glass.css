@@ -13,26 +13,33 @@
   box-sizing: border-box;
 }
 
-html,
+html {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  overflow-x: clip;
+  background-color: var(--color-bg-fallback);
+}
+
 body {
   margin: 0;
   padding: 0;
   min-height: 100%;
   overflow-x: clip;
+  background-color: transparent;
   font-family: var(--font-body);
+  font-size: 16px;
   color: var(--color-bark-ink);
-  background-color: var(--color-bg-fallback);
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Fixed full-viewport forest backdrop (avoids background-attachment: fixed on mobile) */
+/* Fixed full-viewport forest backdrop (paints above html fallback, below #root) */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: var(--z-bg);
-  background-color: var(--color-bg-fallback);
   background-image: url('/images/forest-background.jpg');
   background-size: cover;
   background-position: center center;
@@ -55,29 +62,29 @@ body::after {
   min-height: 100vh;
 }
 
-/* Typography defaults */
+/* Typography defaults: Penultimate heading font strictly >= 1.4rem */
 h1,
 h2,
 h3,
 .heading-font {
   font-family: var(--font-heading);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
   color: var(--color-rose-deep);
   margin-top: 0;
 }
 
 h1 {
-  font-size: clamp(1.75rem, 3vw, 2.35rem);
+  font-size: clamp(1.85rem, 3vw, 2.45rem);
   line-height: 1.15;
 }
 
 h2 {
-  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  font-size: clamp(1.5rem, 2.3vw, 1.9rem);
   line-height: 1.2;
 }
 
 h3 {
-  font-size: 1.2rem;
+  font-size: 1.4rem;
   line-height: 1.25;
 }
 
