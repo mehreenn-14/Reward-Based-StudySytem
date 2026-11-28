@@ -178,6 +178,10 @@ export function changeTimezone(timezone: string): Promise<ProfileData> {
   return jsonRequest('/api/profile/timezone', 'PATCH', { timezone });
 }
 
+export function deleteAccount(): Promise<{ deleted: boolean }> {
+  return jsonRequest('/api/profile', 'DELETE', {});
+}
+
 export function fetchWallet(): Promise<WalletBalancesData> {
   return jsonRequest('/api/wallet', 'GET');
 }
