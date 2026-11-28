@@ -525,26 +525,23 @@ describe('PgEconomyService (S4: ADR-002, ADR-003, ADR-004; FR-006, BR-013, BR-01
     };
   });
 
-  // ---- Pg-only: later-slice methods remain 501 NOT_IMPLEMENTED ----
+  // ---- Pg-only: escrow, settleEscrow, earnedPoints implemented in S14b ----
 
-  it('leaves later-slice methods (escrow, settleEscrow, earnedPoints) as 501 NOT_IMPLEMENTED', async () => {
+  it('implements escrow, settleEscrow, and earnedPoints (S14b)', async () => {
     const asContract: EconomyService = service;
     const ch = { challengeId: 'ch-1', senderId: UNKNOWN_USER, recipientId: UNKNOWN_USER, wager: 5 };
 
     await expect(run((tx) => asContract.escrow(tx, ch))).rejects.toMatchObject({
-      code: 'NOT_IMPLEMENTED',
-      httpStatus: 501,
+      code: 'WALLET_NOT_FOUND',
+      httpStatus: 404,
     });
     await expect(run((tx) => asContract.settleEscrow(tx, ch, { type: 'TIE' }))).rejects.toMatchObject({
-      code: 'NOT_IMPLEMENTED',
-      httpStatus: 501,
+      code: 'WALLET_NOT_FOUND',
+      httpStatus: 404,
     });
     await expect(
       run((tx) => asContract.earnedPoints(tx, UNKNOWN_USER, new Date(), new Date())),
-    ).rejects.toMatchObject({
-      code: 'NOT_IMPLEMENTED',
-      httpStatus: 501,
-    });
+    ).resolves.toBe(0);
   });
 
   // ---- Pg-only: createWallet clock & getBalances with staked Points ----

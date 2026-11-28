@@ -225,4 +225,55 @@ export class ChallengeRepository {
     );
     return result.rows.map(mapChallengeRow);
   }
+
+  /**
+   * Expires all PENDING challenges whose deadline has passed (ADR-003 step 1).
+   * Makes zero balance changes.
+   */
+  async expireDuePending(now: Date): Promise<number> {
+    const result = await this.pool.query(
+      `UPDATE challenges
+       SET state = 'EXPIRED'
+       WHERE state = 'PENDING'
+         AND deadline <= $1`,
+      [now],
+    );
+    return result.rowCount ?? 0;
+  }
+
+  /**
+   * Lists IDs of ACCEPTED challenges whose deadline has passed for per-challenge settlement (ADR-003).
+   */
+  async findDueAcceptedIds(now: Date): Promise<string[]> {
+    const result = await this.pool.query<{ id: string }>(
+      `SELECT id
+       FROM challenges
+       WHERE state = 'ACCEPTED'
+         AND deadline <= $1
+       ORDER BY deadline ASC, id ASC`,
+      [now],
+    );
+    return result.rows.map((r) => r.id);
+  }
+
+  /**
+   * Conditional update to RESOLVED (ADR-002). Zero rows rolls back the settlement transaction.
+   */
+  async markResolvedIfAccepted(
+    tx: Tx,
+    challengeId: string,
+    winnerId: string | null,
+  ): Promise<ChallengeRecord | null> {
+    const result = await tx.query<RawChallengeRow>(
+      `UPDATE challenges
+       SET state = 'RESOLVED',
+           winner_id = $2
+       WHERE id = $1
+         AND state = 'ACCEPTED'
+       RETURNING ${CHALLENGE_COLUMNS}`,
+      [challengeId, winnerId],
+    );
+    const row = result.rows[0];
+    return row ? mapChallengeRow(row) : null;
+  }
 }

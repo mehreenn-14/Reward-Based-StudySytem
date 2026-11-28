@@ -24,6 +24,7 @@ export {
 export {
   ChallengeService,
   type ChallengeDto,
+  type ChallengeResult,
   type ChallengeServiceDependencies,
   type SendChallengeInput,
 } from './challenge.service.js';

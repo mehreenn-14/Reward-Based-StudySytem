@@ -240,6 +240,78 @@ export async function debitCoins(tx: Tx, userId: string, coins: number): Promise
   return rows.length > 0;
 }
 
+/**
+ * Adjusts points_balance and reserved_points atomically under an existing wallet lock (ADR-002).
+ * Never touches coins_balance.
+ */
+export async function adjustWalletPointsAndReserved(
+  tx: Tx,
+  userId: string,
+  pointsDelta: number,
+  reservedDelta: number,
+): Promise<void> {
+  await tx.query(
+    `UPDATE wallets
+     SET points_balance  = points_balance  + $2,
+         reserved_points = reserved_points + $3
+     WHERE user_id = $1`,
+    [userId, pointsDelta, reservedDelta],
+  );
+}
+
+/**
+ * Inserts one escrow ledger row (ESCROW_HOLD, ESCROW_PAYOUT, or ESCROW_REFUND) with NULL award_key (ADR-002).
+ */
+export async function insertEscrowLedgerRow(
+  tx: Tx,
+  row: {
+    userId: string;
+    kind: 'ESCROW_HOLD' | 'ESCROW_PAYOUT' | 'ESCROW_REFUND';
+    pointsDelta: number;
+    reservedDelta: number;
+    refType: string;
+    refId: string;
+    createdAt: Date;
+  },
+): Promise<void> {
+  await tx.query(
+    `INSERT INTO economy_transactions
+       (user_id, kind, points_delta, reserved_delta, coins_delta, ref_type, ref_id, created_at)
+     VALUES ($1, $2, $3, $4, 0, $5, $6, $7)`,
+    [
+      row.userId,
+      row.kind,
+      row.pointsDelta,
+      row.reservedDelta,
+      row.refType,
+      row.refId,
+      row.createdAt,
+    ],
+  );
+}
+
+/**
+ * Sums AWARD points_delta for a Student in [from, to) (inclusive of from, exclusive of to) (BR-011, ADR-002).
+ * Excludes ESCROW_HOLD, ESCROW_PAYOUT, ESCROW_REFUND, REDEEM, and MONTHLY_RESET rows.
+ */
+export async function sumEarnedAwardPoints(
+  tx: Tx,
+  userId: string,
+  from: Date,
+  to: Date,
+): Promise<number> {
+  const { rows } = await tx.query<{ total: number }>(
+    `SELECT COALESCE(SUM(points_delta), 0)::int AS total
+     FROM economy_transactions
+     WHERE user_id = $1
+       AND kind = 'AWARD'
+       AND created_at >= $2
+       AND created_at < $3`,
+    [userId, from, to],
+  );
+  return rows[0]?.total ?? 0;
+}
+
 /** Read-only lookup of a Student's wallet balances. Returns null when no wallet exists. */
 export async function selectWalletBalances(
   queryable: Queryable,
