@@ -1,6 +1,7 @@
 import express, { type Request, type Response, type Router } from 'express';
 import { UnauthorizedError, ValidationError } from '../../shared/errors.js';
 import type { UserService } from '../../user/index.js';
+import { clearAuthCookies } from '../middleware/cookies.js';
 
 function requireUserId(req: Request): string {
   if (!req.context) {
@@ -16,6 +17,15 @@ function readBodyObject(req: Request): Record<string, unknown> {
   return req.body as Record<string, unknown>;
 }
 
+function assertAllowedFields(body: Record<string, unknown>, allowed: readonly string[]): void {
+  const allowedSet = new Set(allowed);
+  for (const key of Object.keys(body)) {
+    if (!allowedSet.has(key)) {
+      throw new ValidationError(`Field "${key}" is not allowed`);
+    }
+  }
+}
+
 function readRequiredString(body: Record<string, unknown>, field: string): string {
   const value = body[field];
   if (typeof value !== 'string') {
@@ -25,12 +35,13 @@ function readRequiredString(body: Record<string, unknown>, field: string): strin
 }
 
 /**
- * Profile routes (ADR-001, ADR-003, ADR-005):
- * GET /api/me
- * POST /api/profile/setup
- * PATCH /api/profile/timezone
+ * Profile routes (ADR-001, ADR-003, ADR-005, AC-024):
+ * GET    /api/me
+ * POST   /api/profile/setup
+ * PATCH  /api/profile/timezone
+ * DELETE /api/profile
  */
-export function createProfileRouter(userService: UserService): Router {
+export function createProfileRouter(userService: UserService, cookieSecure = false): Router {
   const router = express.Router();
 
   router.get('/me', async (req: Request, res: Response) => {
@@ -77,6 +88,18 @@ export function createProfileRouter(userService: UserService): Router {
       profileComplete: profile.profileComplete,
       timezoneChangedAt: profile.timezoneChangedAt,
     });
+  });
+
+  router.delete('/profile', async (req: Request, res: Response) => {
+    const userId = requireUserId(req);
+    if (req.body !== undefined) {
+      const body = readBodyObject(req);
+      assertAllowedFields(body, []);
+    }
+
+    await userService.deleteAccount(userId);
+    clearAuthCookies(res, cookieSecure);
+    res.status(200).json({ deleted: true });
   });
 
   return router;

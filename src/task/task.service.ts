@@ -3,6 +3,7 @@ import type { EconomyService } from '../economy/index.js';
 import type { Clock } from '../shared/clock.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
 import { ValidationError } from '../shared/errors.js';
+import type { Tx } from '../shared/types.js';
 import {
   TaskCompletedError,
   TaskNotFoundError,
@@ -252,5 +253,13 @@ export class TaskService {
     });
 
     return toTask(completed, localToday);
+  }
+
+  /**
+   * Removes all Tasks belonging to the Student inside UserService's account-deletion transaction
+   * (AC-024, ADR-001, ADR-005).
+   */
+  async deleteAllForUser(tx: Tx, userId: string): Promise<void> {
+    await this.taskRepository.deleteAllByUserId(tx, userId);
   }
 }

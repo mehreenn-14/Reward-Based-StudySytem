@@ -198,6 +198,27 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     return getAccessCookie(res);
   }
 
+  async function advanceActiveWithHeartbeats(
+    app: ReturnType<typeof createApp>,
+    clock: FixedClock,
+    cookie: string,
+    totalMinutes: number,
+  ): Promise<void> {
+    let remaining = totalMinutes;
+    while (remaining > 2) {
+      clock.advanceMinutes(2);
+      remaining -= 2;
+      const hb = await request(app)
+        .post('/api/study/sessions/current/heartbeat')
+        .set('Cookie', cookie)
+        .send({});
+      expect(hb.status).toBe(200);
+    }
+    if (remaining > 0) {
+      clock.advanceMinutes(remaining);
+    }
+  }
+
   it('requires auth, completed profile, and JSON content type on /api/study/*', async () => {
     const { app } = await buildTestApp();
 
@@ -265,8 +286,8 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     expect(started.body.session.state).toBe('ACTIVE');
     const sessionId = started.body.session.id as string;
 
-    // Study 25 minutes, then pause
-    clock.advanceMinutes(25);
+    // Study 25 minutes (with heartbeats), then pause
+    await advanceActiveWithHeartbeats(app, clock, cookie, 25);
     const paused = await request(app)
       .post('/api/study/sessions/current/pause')
       .set('Cookie', cookie)
@@ -276,26 +297,27 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     expect(paused.body.session.countedSeconds).toBe(25 * 60);
     expect(paused.body.todayMinutes).toBe(25);
 
-    // Stay paused for 40 minutes (excluded)
+    // Stay paused for 40 minutes (excluded); refresh cookie because total elapsed exceeds 60m JWT TTL
     clock.advanceMinutes(40);
+    const refreshedFlowCookie = await signInFreshCookie(app, 'flow@example.com');
     const currentPaused = await request(app)
       .get('/api/study/sessions/current')
-      .set('Cookie', cookie);
+      .set('Cookie', refreshedFlowCookie);
     expect(currentPaused.status).toBe(200);
     expect(currentPaused.body.session.countedSeconds).toBe(25 * 60);
 
-    // Resume and study 15 minutes, then pause again
+    // Resume and study 15 minutes (with heartbeats), then pause again
     const resumed = await request(app)
       .post('/api/study/sessions/current/resume')
-      .set('Cookie', cookie)
+      .set('Cookie', refreshedFlowCookie)
       .send({});
     expect(resumed.status).toBe(200);
     expect(resumed.body.session.state).toBe('ACTIVE');
 
-    clock.advanceMinutes(15);
+    await advanceActiveWithHeartbeats(app, clock, refreshedFlowCookie, 15);
     const pausedAgain = await request(app)
       .post('/api/study/sessions/current/pause')
-      .set('Cookie', cookie)
+      .set('Cookie', refreshedFlowCookie)
       .send({});
     expect(pausedAgain.status).toBe(200);
     expect(pausedAgain.body.todayMinutes).toBe(40);
@@ -304,7 +326,7 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     clock.advanceMinutes(10);
     const stopped = await request(app)
       .post('/api/study/sessions/current/stop')
-      .set('Cookie', cookie)
+      .set('Cookie', refreshedFlowCookie)
       .send({});
     expect(stopped.status).toBe(200);
     expect(stopped.body.session.state).toBe('STOPPED');
@@ -319,7 +341,7 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
 
     const curAfterStop = await request(app)
       .get('/api/study/sessions/current')
-      .set('Cookie', cookie);
+      .set('Cookie', refreshedFlowCookie);
     expect(curAfterStop.status).toBe(200);
     expect(curAfterStop.body.session).toBeNull();
     expect(curAfterStop.body.todayMinutes).toBe(40);
@@ -334,12 +356,15 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     await request(app).post('/api/study/sessions').set('Cookie', cookie).send({});
 
     // Keep heartbeats alive every 2 minutes up to 179m59s
+    let activeCookie = cookie;
     for (let i = 0; i < 89; i += 1) {
       clock.advanceMinutes(2);
-      const hbCookie = i % 25 === 24 ? await signInFreshCookie(app, 'confirm@example.com') : cookie;
+      if (i % 25 === 24) {
+        activeCookie = await signInFreshCookie(app, 'confirm@example.com');
+      }
       const hb = await request(app)
         .post('/api/study/sessions/current/heartbeat')
-        .set('Cookie', hbCookie)
+        .set('Cookie', activeCookie)
         .send({});
       expect(hb.status).toBe(200);
     }
@@ -361,8 +386,12 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     expect(earlyConfirm.status).toBe(409);
     expect(earlyConfirm.body.code).toBe('CONFIRMATION_NOT_DUE');
 
-    // Advance 1s -> 180:00 -> prompt shown
+    // Advance 1s -> 180:00 -> prompt shown (heartbeat keeps session alive before 11:03Z)
     clock.advanceMs(1_000);
+    await request(app)
+      .post('/api/study/sessions/current/heartbeat')
+      .set('Cookie', freshCookie)
+      .send({});
     const at180 = await request(app)
       .get('/api/study/sessions/current')
       .set('Cookie', freshCookie);
@@ -372,8 +401,13 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
       deadlineAt: '2026-11-27T11:05:00.000Z',
     });
 
-    // Advance to 4:59 into window (11:04:59Z); keep heartbeat alive at 11:03:00Z
-    clock.set('2026-11-27T11:03:00.000Z');
+    // Advance to 4:59 into window (11:04:59Z); keep heartbeats alive every 2m (< 3m threshold)
+    clock.set('2026-11-27T11:02:00.000Z');
+    await request(app)
+      .post('/api/study/sessions/current/heartbeat')
+      .set('Cookie', freshCookie)
+      .send({});
+    clock.set('2026-11-27T11:04:00.000Z');
     await request(app)
       .post('/api/study/sessions/current/heartbeat')
       .set('Cookie', freshCookie)
@@ -390,15 +424,11 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     expect(confirmedAt459.body.session.confirmation).toBeNull();
 
     // Next prompt is due 180 minutes after previous prompt (11:00 + 3h = 14:00Z)
-    // Keep heartbeat alive up to 14:04:00Z
-    clock.set('2026-11-27T13:59:59.000Z');
-    // Force last_heartbeat_at close enough by using fresh sign-in + direct heartbeat advance in steps
-    // Actually we can step every 2m? Better: test 5:00 rejection on a fresh session or keep heartbeats:
-    // Let's step from 11:04:59 to 14:00:00 via 2m heartbeats (88 iterations) -> fast in-memory!
-    let nextTickMs = Date.parse('2026-11-27T11:06:59.000Z');
+    // Step from 11:06:00Z to 14:00:00Z via 2m heartbeats
+    let nextTickMs = Date.parse('2026-11-27T11:06:00.000Z');
     const targetDueMs = Date.parse('2026-11-27T14:00:00.000Z');
     let hbCount = 0;
-    while (nextTickMs < targetDueMs) {
+    while (nextTickMs <= targetDueMs) {
       clock.set(new Date(nextTickMs));
       if (hbCount % 25 === 0) {
         freshCookie = await signInFreshCookie(app, 'confirm@example.com');
@@ -422,8 +452,13 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
       deadlineAt: '2026-11-27T14:05:00.000Z',
     });
 
-    // Keep heartbeat alive at 14:03:00Z, then try confirming at exactly 5:00 (14:05:00Z) -> rejected and stopped
-    clock.set('2026-11-27T14:03:00.000Z');
+    // Keep heartbeats alive at 14:02Z and 14:04Z, then try confirming at exactly 5:00 (14:05:00Z) -> rejected and stopped
+    clock.set('2026-11-27T14:02:00.000Z');
+    await request(app)
+      .post('/api/study/sessions/current/heartbeat')
+      .set('Cookie', freshCookie)
+      .send({});
+    clock.set('2026-11-27T14:04:00.000Z');
     await request(app)
       .post('/api/study/sessions/current/heartbeat')
       .set('Cookie', freshCookie)
@@ -455,10 +490,14 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     await request(app).post('/api/study/sessions').set('Cookie', stuB.cookie).send({});
 
     // Simulate active heartbeats for both up to 184m (so neither is interrupted, only timed out at 185m)
+    let cA = stuA.cookie;
+    let cB = stuB.cookie;
     for (let m = 2; m <= 184; m += 2) {
       clock.set(new Date(Date.parse('2026-11-27T08:00:00.000Z') + m * 60_000));
-      const cA = m % 50 === 0 ? await signInFreshCookie(app, 'ta@example.com') : stuA.cookie;
-      const cB = m % 50 === 0 ? await signInFreshCookie(app, 'tb@example.com') : stuB.cookie;
+      if (m % 50 === 0) {
+        cA = await signInFreshCookie(app, 'ta@example.com');
+        cB = await signInFreshCookie(app, 'tb@example.com');
+      }
       await request(app).post('/api/study/sessions/current/heartbeat').set('Cookie', cA).send({});
       await request(app).post('/api/study/sessions/current/heartbeat').set('Cookie', cB).send({});
     }
@@ -490,7 +529,7 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
 
     // Case 1: 2:59 without heartbeat is NOT interrupted; 3:00 IS interrupted
     await request(app).post('/api/study/sessions').set('Cookie', cookie).send({});
-    clock.advanceMinutes(10); // 09:10
+    await advanceActiveWithHeartbeats(app, clock, cookie, 10); // 09:10
     await request(app).post('/api/study/sessions/current/heartbeat').set('Cookie', cookie).send({});
 
     clock.advanceMs(2 * 60_000 + 59_000); // 09:12:59 -> 2:59 since last heartbeat
@@ -517,25 +556,27 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     const nextGet = await request(app).get('/api/study/sessions/current').set('Cookie', cookie);
     expect(nextGet.body.interruptedNotice).toBeNull();
 
-    // Case 2: Starting a new session finalises an interrupted session first
+    // Case 2: Starting a new session finalises an interrupted session first (refresh cookie at 10:00Z = +60m)
     clock.set('2026-11-27T10:00:00.000Z');
-    await request(app).post('/api/study/sessions').set('Cookie', cookie).send({});
-    clock.advanceMinutes(5); // 10:05 heartbeat
-    await request(app).post('/api/study/sessions/current/heartbeat').set('Cookie', cookie).send({});
+    const cookie10 = await signInFreshCookie(app, 'int@example.com');
+    await request(app).post('/api/study/sessions').set('Cookie', cookie10).send({});
+    await advanceActiveWithHeartbeats(app, clock, cookie10, 5); // 10:05 heartbeat
+    await request(app).post('/api/study/sessions/current/heartbeat').set('Cookie', cookie10).send({});
     clock.advanceMinutes(10); // 10:15 -> interrupted (10m since last hb)
-    const restart = await request(app).post('/api/study/sessions').set('Cookie', cookie).send({});
+    const restart = await request(app).post('/api/study/sessions').set('Cookie', cookie10).send({});
     expect(restart.status).toBe(201);
     expect(restart.body.session.state).toBe('ACTIVE');
     expect(restart.body.todayMinutes).toBe(15); // 10 + 5
 
-    await request(app).post('/api/study/sessions/current/stop').set('Cookie', cookie).send({});
+    await request(app).post('/api/study/sessions/current/stop').set('Cookie', cookie10).send({});
 
     // Case 3: Both timeout and interruption apply when lastHeartbeatAt (20m) < dueAt (180m) -> earlier end (20m), INTERRUPTED
     clock.set('2026-11-27T11:00:00.000Z');
-    const s3 = await request(app).post('/api/study/sessions').set('Cookie', cookie).send({});
+    const cookie11 = await signInFreshCookie(app, 'int@example.com');
+    const s3 = await request(app).post('/api/study/sessions').set('Cookie', cookie11).send({});
     const s3Id = s3.body.session.id as string;
-    clock.set('2026-11-27T11:20:00.000Z');
-    await request(app).post('/api/study/sessions/current/heartbeat').set('Cookie', cookie).send({});
+    await advanceActiveWithHeartbeats(app, clock, cookie11, 20); // 11:20
+    await request(app).post('/api/study/sessions/current/heartbeat').set('Cookie', cookie11).send({});
     clock.set('2026-11-27T15:00:00.000Z'); // 240m later (both timeout at 14:00 and interrupt at 11:20 apply)
     const freshCookie = await signInFreshCookie(app, 'int@example.com');
     const getBoth = await request(app)
@@ -565,8 +606,8 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     const started = await request(app).post('/api/study/sessions').set('Cookie', cookie).send({});
     const s1Id = started.body.session.id as string;
 
-    // 2026-11-27 00:20 PKT = 19:20Z (50m total across midnight)
-    clock.set('2026-11-26T19:20:00.000Z');
+    // 2026-11-27 00:20 PKT = 19:20Z (50m total across midnight, keeping heartbeats alive)
+    await advanceActiveWithHeartbeats(app, clock, cookie, 50);
     const stopped = await request(app)
       .post('/api/study/sessions/current/stop')
       .set('Cookie', cookie)
@@ -617,8 +658,8 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
     const started = await request(app).post('/api/study/sessions').set('Cookie', cookie).send({});
     const sessionId = started.body.session.id as string;
 
-    // Pause at 23:55 PKT (15m)
-    clock.set('2026-11-26T18:55:00.000Z');
+    // Pause at 23:55 PKT (15m, keeping heartbeats alive)
+    await advanceActiveWithHeartbeats(app, clock, cookie, 15);
     await request(app).post('/api/study/sessions/current/pause').set('Cookie', cookie).send({});
 
     // Advance past local midnight to 00:05 PKT on Nov 27 (19:05Z)

@@ -1,5 +1,7 @@
 import type { Pool } from 'pg';
 import { createTransactionManager } from '../data-access/tx.js';
+import type { EconomyService } from '../economy/index.js';
+import type { ReminderService } from '../reminder/index.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import { StudyRepository } from './study.repository.js';
 import { StudyService } from './study.service.js';
@@ -37,6 +39,8 @@ export {
 export interface CreateStudyServiceOptions {
   pool: Pool;
   clock?: Clock;
+  economyService?: EconomyService;
+  reminderService?: ReminderService;
 }
 
 /**
@@ -49,5 +53,7 @@ export function createStudyService(options: CreateStudyServiceOptions): StudySer
     txManager,
     studyRepository,
     clock: options.clock ?? new SystemClock(),
+    economyService: options.economyService,
+    reminderService: options.reminderService,
   });
 }
