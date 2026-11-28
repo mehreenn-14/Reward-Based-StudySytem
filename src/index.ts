@@ -56,7 +56,7 @@ broadcaster = new LeaderboardBroadcaster(
 
 const reminderService = createReminderService({ pool, emailService, clock });
 const taskService = createTaskService({ pool, economyService, clock });
-const rewardService = createRewardService({ pool });
+const rewardService = createRewardService({ pool, economyService });
 
 let userService;
 let jwtVerifier;

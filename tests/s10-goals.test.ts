@@ -120,7 +120,7 @@ describe('S10 Long-Term Goals API and Key Checks (FR-014, AC-017, Glossary 4, AD
       clock,
       appBaseUrl: 'http://localhost:5173',
     });
-    const rewardService = createRewardService({ pool });
+    const rewardService = createRewardService({ pool, economyService });
     const jwtVerifier = createLocalJoseJwtVerifier({
       jwks: authGateway.getJwks(),
       issuer: authGateway.issuer,

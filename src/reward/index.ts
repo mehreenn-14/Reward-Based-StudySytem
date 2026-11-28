@@ -1,13 +1,16 @@
 import type { Pool } from 'pg';
 import { createTransactionManager } from '../data-access/tx.js';
+import type { EconomyService } from '../economy/index.js';
 import { GoalRepository } from './goal.repository.js';
 import { RewardRepository } from './reward.repository.js';
 import { RewardService } from './reward.service.js';
 
 export { GoalNotFoundError, RewardNotFoundError } from './reward.errors.js';
 export {
+  buildPurchaseKey,
   PG_INTEGER_MAX,
   RewardService,
+  type BuyRewardResult,
   type CreateGoalInput,
   type CreateRewardInput,
   type LongTermGoal,
@@ -18,6 +21,7 @@ export {
 
 export interface CreateRewardServiceOptions {
   pool: Pool;
+  economyService: EconomyService;
 }
 
 /**
@@ -31,5 +35,6 @@ export function createRewardService(options: CreateRewardServiceOptions): Reward
     txManager,
     rewardRepository,
     goalRepository,
+    economyService: options.economyService,
   });
 }
