@@ -177,4 +177,47 @@ export class UserRepository {
     );
     return result.rows.length > 0;
   }
+
+  /**
+   * Read-only exact case-insensitive lookup of an active Student by display_name (FR-010, S14a).
+   * Returns only id and display_name; excludes profiles without display_name or with deleted_at set.
+   */
+  async findActiveStudentByDisplayName(
+    displayName: string,
+  ): Promise<{ studentId: string; displayName: string } | null> {
+    const result = await this.pool.query<{ id: string; display_name: string }>(
+      `SELECT id, display_name
+       FROM user_profiles
+       WHERE lower(display_name) = lower($1)
+         AND display_name IS NOT NULL
+         AND deleted_at IS NULL
+       LIMIT 1`,
+      [displayName],
+    );
+    const row = result.rows[0];
+    return row ? { studentId: row.id, displayName: row.display_name } : null;
+  }
+
+  /**
+   * Read-only batch lookup of active Students' display names by id (S14a).
+   * Deleted or incomplete profiles are omitted.
+   */
+  async findActiveDisplayNamesByIds(ids: readonly string[]): Promise<Record<string, string>> {
+    if (ids.length === 0) {
+      return {};
+    }
+    const result = await this.pool.query<{ id: string; display_name: string }>(
+      `SELECT id, display_name
+       FROM user_profiles
+       WHERE id = ANY($1::uuid[])
+         AND display_name IS NOT NULL
+         AND deleted_at IS NULL`,
+      [ids],
+    );
+    const names: Record<string, string> = {};
+    for (const row of result.rows) {
+      names[row.id] = row.display_name;
+    }
+    return names;
+  }
 }
