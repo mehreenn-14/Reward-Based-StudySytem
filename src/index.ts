@@ -125,6 +125,9 @@ const schedulerWorker = startSchedulerWorker({
   economyService,
   reminderService,
   clock,
+  settleDue: async () => {
+    await challengeService.settleDue();
+  },
 });
 
 const server = app.listen(config.port, () => {
