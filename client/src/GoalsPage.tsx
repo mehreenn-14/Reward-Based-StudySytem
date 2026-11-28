@@ -65,9 +65,9 @@ function GoalRow({
   }
 
   return (
-    <li className="item-row">
+    <li className="ancient-goal-item">
       {editing ? (
-        <form className="inline-edit-form" onSubmit={(e) => void handleSave(e)}>
+        <form className="inline-edit-form ancient-goal-form" onSubmit={(e) => void handleSave(e)}>
           <label className="field">
             Goal (1–{GOAL_TEXT_MAX_LENGTH} characters)
             <textarea
@@ -80,7 +80,7 @@ function GoalRow({
               className="textarea"
             />
           </label>
-          <div className="row-actions">
+          <div className="row-actions row-actions--center">
             <button
               type="submit"
               disabled={busy}
@@ -100,8 +100,11 @@ function GoalRow({
         </form>
       ) : (
         <>
-          <p className="goal-row__text">{goal.text}</p>
-          <div className="row-actions">
+          <span className="ancient-goal-item__mark" aria-hidden="true">
+            ❖
+          </span>
+          <p className="goal-row__text ancient-goal-item__text">{goal.text}</p>
+          <div className="row-actions row-actions--center">
             {confirmingDelete ? (
               <>
                 <span className="row-confirm-text">Delete this goal?</span>
@@ -223,57 +226,93 @@ export function GoalsPage() {
   }
 
   return (
-    <section className="glass-panel page-panel">
-      <div className="page-panel__header">
-        <h2>Long-Term Goals</h2>
+    <section className="ancient-scroll-wrap" aria-labelledby="goals-scroll-heading">
+      <div className="ancient-scroll">
+        <div className="ancient-scroll__roller ancient-scroll__roller--top" aria-hidden="true" />
+        <div className="ancient-scroll__silk ancient-scroll__silk--top" aria-hidden="true" />
+
+        <div className="ancient-scroll__paper">
+          <div className="ancient-scroll__frame">
+            <div className="ancient-scroll__crest" aria-hidden="true">
+              <svg viewBox="0 0 180 28" width="160" height="24" fill="none">
+                <path
+                  d="M6 14 H64 M116 14 H174"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M72 14 C78 6, 84 6, 90 14 C96 22, 102 22, 108 14 C102 6, 96 6, 90 14 C84 22, 78 22, 72 14 Z"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  fill="rgba(225, 169, 72, 0.28)"
+                />
+                <circle cx="90" cy="14" r="3.2" fill="currentColor" />
+              </svg>
+            </div>
+
+            <h2 id="goals-scroll-heading" className="ancient-scroll__title">
+              Long-Term Goals
+            </h2>
+            <p className="ancient-scroll__intro">
+              Write motivational objectives to keep in mind. Long-Term Goals earn no Points or
+              Coins.
+            </p>
+
+            {error && (
+              <p role="alert" className="feedback feedback--error">
+                {error}
+              </p>
+            )}
+
+            <form className="ancient-scroll__form" onSubmit={(e) => void handleCreate(e)}>
+              <label className="field ancient-scroll__label">
+                New goal (1–{GOAL_TEXT_MAX_LENGTH} characters)
+                <textarea
+                  required
+                  rows={3}
+                  maxLength={GOAL_TEXT_MAX_LENGTH}
+                  placeholder="e.g., I will get an A+ this semester"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  className="textarea ancient-scroll__textarea"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+              >
+                {submitting ? 'Saving...' : 'Add Goal'}
+              </button>
+            </form>
+
+            <div className="ancient-scroll__divider" aria-hidden="true">
+              <span>◆</span>
+            </div>
+
+            {loading ? (
+              <p className="state-box ancient-scroll__state">Loading goals...</p>
+            ) : goals.length === 0 ? (
+              <p className="state-box ancient-scroll__state">No long-term goals yet.</p>
+            ) : (
+              <ul className="ancient-goal-list">
+                {goals.map((goal) => (
+                  <GoalRow
+                    key={goal.id}
+                    goal={goal}
+                    onSave={handleSave}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <div className="ancient-scroll__silk ancient-scroll__silk--bottom" aria-hidden="true" />
+        <div className="ancient-scroll__roller ancient-scroll__roller--bottom" aria-hidden="true" />
       </div>
-      <p className="page-panel__intro">
-        Write motivational objectives to keep in mind. Long-Term Goals earn no Points or Coins.
-      </p>
-      {error && (
-        <p role="alert" className="feedback feedback--error">
-          {error}
-        </p>
-      )}
-
-      <form className="create-form" onSubmit={(e) => void handleCreate(e)}>
-        <label className="field">
-          New goal (1–{GOAL_TEXT_MAX_LENGTH} characters)
-          <textarea
-            required
-            rows={3}
-            maxLength={GOAL_TEXT_MAX_LENGTH}
-            placeholder="e.g., I will get an A+ this semester"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            className="textarea"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={submitting}
-          className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
-        >
-          {submitting ? 'Saving...' : 'Add Goal'}
-        </button>
-      </form>
-
-      {loading ? (
-        <p className="state-box">Loading goals...</p>
-      ) : goals.length === 0 ? (
-        <p className="state-box">No long-term goals yet.</p>
-      ) : (
-        <ul className="item-list">
-          {goals.map((goal) => (
-            <GoalRow
-              key={goal.id}
-              goal={goal}
-              onSave={handleSave}
-              onDelete={handleDelete}
-            />
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

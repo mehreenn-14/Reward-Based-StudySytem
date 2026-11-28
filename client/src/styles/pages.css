@@ -895,3 +895,415 @@
     padding: 1rem;
   }
 }
+
+/* ==========================================================================
+   Ancient Hanging Parchment Scroll (Long-Term Goals)
+   ========================================================================== */
+
+.ancient-scroll-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem 1.25rem 1.5rem;
+}
+
+.ancient-scroll {
+  width: 100%;
+  max-width: 660px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  filter: drop-shadow(0 24px 44px rgba(33, 17, 10, 0.45));
+}
+
+/* Carved mahogany-bronze cylindrical scroll rollers with jade & gold finials */
+.ancient-scroll__roller {
+  position: relative;
+  height: 26px;
+  margin: 0 -22px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    #7a4c30 0%,
+    #4f2d1b 38%,
+    #281409 78%,
+    #52301d 100%
+  );
+  border: 1.5px solid var(--color-golden);
+  box-shadow:
+    0 6px 16px rgba(33, 17, 10, 0.45),
+    inset 0 2px 3px rgba(255, 240, 200, 0.38);
+  z-index: 2;
+}
+
+.ancient-scroll__roller::before,
+.ancient-scroll__roller::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 24px;
+  border-radius: 8px;
+  background: linear-gradient(
+    180deg,
+    #f5d078 0%,
+    #c78d2d 40%,
+    #36524f 52%,
+    #283f3d 75%,
+    #c78d2d 100%
+  );
+  border: 1.5px solid var(--color-bark-ink);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.55);
+}
+
+.ancient-scroll__roller::before {
+  left: -8px;
+}
+
+.ancient-scroll__roller::after {
+  right: -8px;
+}
+
+/* Crimson & gold silk brocade mounting bands */
+.ancient-scroll__silk {
+  height: 22px;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(225, 169, 72, 0.16) 0 6px,
+      transparent 6px 12px
+    ),
+    linear-gradient(180deg, #8b2e3b 0%, #6b1f2a 100%);
+  border-left: 2px solid var(--color-golden);
+  border-right: 2px solid var(--color-golden);
+}
+
+.ancient-scroll__silk--top {
+  border-bottom: 2px solid var(--color-golden);
+}
+
+.ancient-scroll__silk--bottom {
+  border-top: 2px solid var(--color-golden);
+}
+
+/* Aged Xuan parchment body */
+.ancient-scroll__paper {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 248, 228, 0.7) 0%, transparent 65%),
+    linear-gradient(
+      90deg,
+      rgba(164, 120, 72, 0.34) 0%,
+      rgba(248, 234, 204, 0.97) 6%,
+      rgba(255, 246, 226, 0.98) 50%,
+      rgba(248, 234, 204, 0.97) 94%,
+      rgba(164, 120, 72, 0.34) 100%
+    );
+  border-left: 2px solid rgba(135, 92, 64, 0.65);
+  border-right: 2px solid rgba(135, 92, 64, 0.65);
+  padding: 1.5rem 1.85rem 1.75rem;
+}
+
+.ancient-scroll__frame {
+  border: 1.5px solid rgba(135, 92, 64, 0.45);
+  box-shadow: inset 0 0 0 4px rgba(255, 246, 226, 0.65), inset 0 0 0 5.5px rgba(225, 169, 72, 0.45);
+  border-radius: 6px;
+  padding: 1.5rem 1.65rem 1.65rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.ancient-scroll__crest {
+  color: var(--color-golden-deep);
+  margin-bottom: 0.35rem;
+}
+
+.ancient-scroll__title {
+  margin: 0 0 0.4rem 0;
+  font-size: clamp(1.65rem, 3vw, 2.15rem);
+  color: var(--color-rose-darker);
+}
+
+.ancient-scroll__intro {
+  margin: 0 0 1.25rem 0;
+  max-width: 46ch;
+  color: var(--color-trunk-brown);
+  font-size: 0.95rem;
+}
+
+.ancient-scroll__form {
+  width: 100%;
+  max-width: 500px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.ancient-scroll__label {
+  width: 100%;
+  text-align: center;
+}
+
+.ancient-scroll__textarea {
+  text-align: center;
+  background-color: rgba(255, 249, 235, 0.92);
+  border-color: rgba(135, 92, 64, 0.65);
+}
+
+.ancient-scroll__divider {
+  position: relative;
+  width: 100%;
+  margin: 1.35rem 0 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-golden-deep);
+}
+
+.ancient-scroll__divider::before,
+.ancient-scroll__divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-gold-rim), transparent);
+}
+
+.ancient-scroll__divider span {
+  padding: 0 0.75rem;
+  font-size: 0.78rem;
+}
+
+.ancient-scroll__state {
+  width: 100%;
+  max-width: 480px;
+  background: rgba(255, 248, 232, 0.75);
+  border-color: rgba(135, 92, 64, 0.45);
+}
+
+.ancient-goal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.ancient-goal-item {
+  padding: 1rem 1.2rem;
+  border-radius: 10px;
+  background: rgba(255, 249, 236, 0.82);
+  border: 1px solid rgba(135, 92, 64, 0.4);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 248, 232, 0.6),
+    inset 0 0 0 4px rgba(225, 169, 72, 0.35),
+    0 4px 12px rgba(33, 17, 10, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.ancient-goal-item__mark {
+  color: var(--color-golden-deep);
+  font-size: 0.9rem;
+  margin-bottom: 0.3rem;
+}
+
+.ancient-goal-item__text {
+  font-size: 1.02rem;
+  line-height: 1.5;
+}
+
+.ancient-goal-form {
+  width: 100%;
+  text-align: left;
+}
+
+.row-actions--center {
+  justify-content: center;
+}
+
+/* ==========================================================================
+   Imperial Honor Roll Leaderboard
+   ========================================================================== */
+
+.imperial-board {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0;
+  border-radius: 28px;
+}
+
+.imperial-board__crest {
+  padding: 1.2rem 1.6rem 1.1rem;
+  border-radius: 27px 27px 0 0;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(225, 169, 72, 0.22) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(135, 42, 54, 0.96) 0%, rgba(74, 24, 32, 0.98) 100%);
+  border-bottom: 2.5px solid var(--color-golden);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 234, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.imperial-board__ornament {
+  color: var(--color-golden-light);
+  line-height: 0;
+}
+
+.imperial-board__title-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  gap: 0.75rem;
+}
+
+.imperial-board__title {
+  margin: 0;
+  font-size: clamp(1.65rem, 2.8vw, 2.1rem);
+  color: var(--color-peach-cream);
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 6px rgba(33, 17, 10, 0.55);
+}
+
+.imperial-board__title-row .lb-status {
+  position: absolute;
+  right: 0;
+  border: 1px solid var(--color-gold-rim);
+}
+
+.imperial-board__body {
+  padding: 1.35rem 1.5rem 1.55rem;
+}
+
+/* Top-3 Imperial Medallion Rows */
+.lb-row--rank-1 {
+  background: linear-gradient(90deg, rgba(255, 246, 214, 0.92) 0%, rgba(255, 250, 236, 0.86) 55%, rgba(255, 242, 200, 0.92) 100%);
+  border: 2px solid var(--color-golden);
+  box-shadow:
+    0 8px 22px rgba(199, 141, 45, 0.26),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.72);
+}
+
+.lb-row--rank-2 {
+  background: linear-gradient(90deg, rgba(242, 246, 246, 0.9) 0%, rgba(255, 252, 246, 0.86) 55%, rgba(235, 243, 242, 0.9) 100%);
+  border: 1.5px solid var(--color-stream-teal);
+  box-shadow:
+    0 6px 16px rgba(54, 82, 79, 0.16),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+}
+
+.lb-row--rank-3 {
+  background: linear-gradient(90deg, rgba(250, 234, 216, 0.9) 0%, rgba(255, 248, 238, 0.86) 55%, rgba(246, 224, 202, 0.9) 100%);
+  border: 1.5px solid var(--color-warm-brown);
+  box-shadow:
+    0 6px 16px rgba(90, 54, 36, 0.16),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.68);
+}
+
+.lb-rank--gold {
+  width: 46px;
+  height: 46px;
+  flex-direction: column;
+  gap: 1px;
+  background: linear-gradient(180deg, #fff1b8 0%, #e1a948 55%, #b57a1e 100%);
+  border: 2px solid var(--color-trunk-brown);
+  color: var(--color-bark-ink);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 252, 236, 0.8),
+    0 4px 12px rgba(181, 122, 30, 0.42);
+}
+
+.lb-rank__crown {
+  display: block;
+  margin-bottom: -2px;
+}
+
+.lb-rank--silver {
+  width: 44px;
+  height: 44px;
+  background: linear-gradient(180deg, #f4f8f7 0%, #b9ccc9 60%, #7d9693 100%);
+  border: 2px solid var(--color-teal-deep);
+  color: var(--color-bark-ink);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.8),
+    0 3px 10px rgba(54, 82, 79, 0.28);
+}
+
+.lb-rank--bronze {
+  width: 44px;
+  height: 44px;
+  background: linear-gradient(180deg, #f3cfb2 0%, #c88b5a 60%, #8c532c 100%);
+  border: 2px solid var(--color-trunk-brown);
+  color: var(--color-bark-ink);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 246, 234, 0.75),
+    0 3px 10px rgba(90, 54, 36, 0.28);
+}
+
+/* Square crimson wax-seal "You" stamp */
+.lb-you-badge {
+  border-radius: 6px;
+  padding: 0.16rem 0.55rem;
+  border: 1.5px solid var(--color-golden);
+  box-shadow: inset 0 0 0 1px rgba(255, 246, 234, 0.35);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Recessed jade & gold points medallion */
+.lb-points-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0.22rem 0.85rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--color-teal-deep) 0%, var(--color-teal-darker) 100%);
+  border: 1.5px solid var(--color-gold-rim);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 3px 8px rgba(33, 17, 10, 0.2);
+  color: var(--color-peach-cream);
+  font-weight: 800;
+  font-size: 0.94rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .ancient-scroll-wrap {
+    padding: 0.25rem 0.5rem 1rem;
+  }
+
+  .ancient-scroll__roller {
+    margin: 0 -8px;
+  }
+
+  .ancient-scroll__paper {
+    padding: 1rem 0.85rem;
+  }
+
+  .ancient-scroll__frame {
+    padding: 1rem 0.9rem;
+  }
+
+  .imperial-board__title-row {
+    flex-direction: column;
+  }
+
+  .imperial-board__title-row .lb-status {
+    position: static;
+  }
+
+  .imperial-board__body {
+    padding: 1rem 0.85rem 1.2rem;
+  }
+}
