@@ -28,7 +28,15 @@ import { StudyPage } from './StudyPage';
 import { TasksPage } from './TasksPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'study' | 'tasks' | 'rewards' | 'goals' | 'leaderboard' | 'reminders' | 'profile';
+type SignedInView =
+  | 'home'
+  | 'study'
+  | 'tasks'
+  | 'rewards'
+  | 'goals'
+  | 'leaderboard'
+  | 'reminders'
+  | 'profile';
 
 // Deduplicates the one-time notice fetch across React StrictMode double-mounts per signed-in session.
 const noticeFetchCache = new Map<string, Promise<ReminderFailureNoticeData[]>>();
@@ -470,7 +478,9 @@ function SignedInHomePage({
   onSignOut: () => Promise<void>;
   onAccountDeleted: () => void;
 }) {
-  const [view, setView] = useState<SignedInView>('study');
+  const [view, setView] = useState<SignedInView>('home');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const avatarWrapRef = useRef<HTMLDivElement | null>(null);
   const [timezone, setTimezone] = useState(profile.userTimezone);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -498,6 +508,28 @@ function SignedInHomePage({
   useEffect(() => {
     void refreshWallet();
   }, [profile.id, refreshWallet]);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    function handleOutsideClick(event: MouseEvent) {
+      if (avatarWrapRef.current && !avatarWrapRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -532,120 +564,241 @@ function SignedInHomePage({
     }
   }
 
+  function navigateTo(next: SignedInView) {
+    setView(next);
+    setMenuOpen(false);
+  }
+
+  const avatarInitial = (profile.displayName?.trim().charAt(0) || 'S').toUpperCase();
+
   return (
-    <main style={pageStyle}>
-      <header style={{ marginBottom: '0.75rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h1 style={{ marginBottom: '0.25rem' }}>Study Platform</h1>
-          <button type="button" onClick={() => void onSignOut()}>
-            Sign Out
-          </button>
-        </div>
-        <div
-          aria-label="Wallet balances"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '0.75rem',
-            fontSize: '0.9rem',
-            padding: '0.4rem 0.6rem',
-            background: '#f3f4f6',
-            border: '1px solid #e5e7eb',
-            borderRadius: '4px',
-          }}
-        >
-          <span>
-            Points: <strong>{wallet ? wallet.points : '—'}</strong>
-          </span>
-          <span>
-            Staked: <strong>{wallet ? wallet.stakedPoints : '—'}</strong>
-          </span>
-          <span>
-            Coins: <strong>{wallet ? wallet.coins : '—'}</strong>
-          </span>
+    <div className="app-shell">
+      <header className="topbar glass-dark">
+        <div className="topbar__inner">
+          <h1 className="topbar__brand">Quill Quest</h1>
+
+          <nav className="topbar__nav" aria-label="Primary navigation">
+            <button
+              type="button"
+              className="topbar__tab"
+              aria-current={view === 'home' ? 'page' : undefined}
+              onClick={() => navigateTo('home')}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              className="topbar__tab"
+              aria-current={view === 'leaderboard' ? 'page' : undefined}
+              onClick={() => navigateTo('leaderboard')}
+            >
+              Leaderboard
+            </button>
+            <button
+              type="button"
+              className="topbar__tab"
+              aria-current={view === 'rewards' ? 'page' : undefined}
+              onClick={() => navigateTo('rewards')}
+            >
+              Store
+            </button>
+          </nav>
+
+          <div className="avatar-wrap" ref={avatarWrapRef}>
+            <button
+              type="button"
+              className="avatar-btn"
+              aria-label={`Account menu for ${profile.displayName ?? 'Student'}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+            >
+              {avatarInitial}
+            </button>
+
+            {menuOpen && (
+              <div className="avatar-menu glass-dark" role="menu" aria-label="More pages and account">
+                <div className="avatar-menu__header">
+                  <span className="avatar-menu__name">{profile.displayName}</span>
+                  {profile.email && <span className="avatar-menu__email">{profile.email}</span>}
+                </div>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="avatar-menu__item"
+                  aria-current={view === 'goals' ? 'page' : undefined}
+                  onClick={() => navigateTo('goals')}
+                >
+                  Goals
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="avatar-menu__item"
+                  aria-current={view === 'reminders' ? 'page' : undefined}
+                  onClick={() => navigateTo('reminders')}
+                >
+                  Reminders
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="avatar-menu__item"
+                  aria-current={view === 'tasks' ? 'page' : undefined}
+                  onClick={() => navigateTo('tasks')}
+                >
+                  Tasks
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="avatar-menu__item"
+                  aria-current={view === 'study' ? 'page' : undefined}
+                  onClick={() => navigateTo('study')}
+                >
+                  Study
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="avatar-menu__item"
+                  aria-current={view === 'profile' ? 'page' : undefined}
+                  onClick={() => navigateTo('profile')}
+                >
+                  Profile
+                </button>
+
+                <div className="avatar-menu__mobile-section">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="avatar-menu__item"
+                    aria-current={view === 'profile' ? 'page' : undefined}
+                    onClick={() => navigateTo('profile')}
+                  >
+                    Settings
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="avatar-menu__item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void onSignOut();
+                    }}
+                  >
+                    Log out
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      <nav style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
-        <button
-          type="button"
-          onClick={() => setView('study')}
-          disabled={view === 'study'}
-        >
-          Study
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('tasks')}
-          disabled={view === 'tasks'}
-        >
-          Tasks
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('rewards')}
-          disabled={view === 'rewards'}
-        >
-          Reward Store
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('goals')}
-          disabled={view === 'goals'}
-        >
-          Goals
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('leaderboard')}
-          disabled={view === 'leaderboard'}
-        >
-          Leaderboard
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('reminders')}
-          disabled={view === 'reminders'}
-        >
-          Reminders
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('profile')}
-          disabled={view === 'profile'}
-        >
-          Profile
-        </button>
-      </nav>
+      <div className="app-body">
+        <aside className="app-sidebar glass-dark" aria-label="Account shortcuts">
+          <div className="app-sidebar__actions">
+            <button
+              type="button"
+              className="sidebar-btn"
+              onClick={() => void onSignOut()}
+            >
+              <svg
+                className="sidebar-btn__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Log out</span>
+            </button>
 
-      {failureNotices.length > 0 && (
-        <div
-          role="alert"
-          style={{
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#991b1b',
-            padding: '0.75rem',
-            marginBottom: '1rem',
-          }}
-        >
-          <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600 }}>
-            {failureNotices.length === 1
-              ? 'A reminder email could not be delivered:'
-              : `${failureNotices.length} reminder emails could not be delivered:`}
-          </p>
-          <ul style={{ margin: '0 0 0.5rem 0', paddingLeft: '1.25rem' }}>
-            {failureNotices.map((item) => (
-              <li key={item.id}>{item.message}</li>
-            ))}
-          </ul>
-          <button type="button" onClick={() => setFailureNotices([])}>
-            Dismiss
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              className="sidebar-btn"
+              aria-current={view === 'profile' ? 'page' : undefined}
+              onClick={() => navigateTo('profile')}
+            >
+              <svg
+                className="sidebar-btn__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+              <span>Settings</span>
+            </button>
+          </div>
+        </aside>
 
-      {view === 'study' ? (
+        <div className="app-content">
+          <div className="wallet-bar" aria-label="Wallet balances">
+            <div className="pill-capsule" aria-label={`Coins: ${wallet ? wallet.coins : 'loading'}`}>
+              <span className="pill-capsule__badge pill-capsule__badge--coins" aria-hidden="true">
+                C
+              </span>
+              <span className="pill-capsule__divider" aria-hidden="true" />
+              <span className="pill-capsule__value">{wallet ? wallet.coins : '—'}</span>
+            </div>
+
+            <div
+              className="pill-capsule"
+              aria-label={`Points: ${wallet ? wallet.points : 'loading'}, Staked: ${wallet ? wallet.stakedPoints : 'loading'}`}
+            >
+              <span className="pill-capsule__badge pill-capsule__badge--points" aria-hidden="true">
+                P
+              </span>
+              <span className="pill-capsule__divider" aria-hidden="true" />
+              <span className="pill-capsule__value">{wallet ? wallet.points : '—'}</span>
+              <span className="pill-capsule__sub">
+                Staked: {wallet ? wallet.stakedPoints : '—'}
+              </span>
+            </div>
+          </div>
+
+          {failureNotices.length > 0 && (
+            <div role="alert" className="glass-panel feedback feedback--error failure-banner">
+              <p className="failure-banner__title">
+                {failureNotices.length === 1
+                  ? 'A reminder email could not be delivered:'
+                  : `${failureNotices.length} reminder emails could not be delivered:`}
+              </p>
+              <ul className="failure-banner__list">
+                {failureNotices.map((item) => (
+                  <li key={item.id}>{item.message}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="btn btn--soft btn--sm"
+                onClick={() => setFailureNotices([])}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          <main className="app-main">
+            {view === 'home' ? (
+              <section className="glass-panel">
+                <TasksPage userTimezone={profile.userTimezone} onTaskCompleted={refreshWallet} />
+              </section>
+            ) : view === 'study' ? (
         <StudyPage userTimezone={profile.userTimezone} onStudyPaid={refreshWallet} />
       ) : view === 'tasks' ? (
         <TasksPage userTimezone={profile.userTimezone} onTaskCompleted={refreshWallet} />
@@ -801,7 +954,10 @@ function SignedInHomePage({
           </section>
         </>
       )}
-    </main>
+          </main>
+        </div>
+      </div>
+    </div>
   );
 }
 

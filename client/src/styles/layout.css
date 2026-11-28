@@ -1,0 +1,394 @@
+/*
+ * Signed-In Shell (Top Bar, Wallet Pills, Left Sidebar, Avatar Menu)
+ * & Unauthenticated Centred Card Layout
+ *
+ * CRITICAL: No backdrop-filter, filter, transform, or will-change on any
+ * ancestor of page content so position: fixed modals cover the full viewport.
+ */
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Top Navigation Bar (dark glass via ::before) */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+  border-radius: 0;
+}
+
+.topbar::before {
+  border-left: none;
+  border-right: none;
+  border-top: none;
+}
+
+.topbar__inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0.55rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.topbar__brand {
+  font-family: var(--font-heading);
+  font-size: clamp(1.15rem, 2.2vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-peach-cream);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.topbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.topbar__tab {
+  min-height: 44px;
+  padding: 0.45rem 1.1rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-peach-cream);
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.topbar__tab:hover:not([aria-current='page']) {
+  background: rgba(255, 246, 234, 0.14);
+  border-color: rgba(255, 246, 234, 0.25);
+}
+
+.topbar__tab[aria-current='page'] {
+  background: linear-gradient(180deg, rgba(154, 58, 71, 0.94) 0%, rgba(120, 39, 50, 0.96) 100%);
+  border-color: rgba(255, 232, 224, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    0 4px 12px rgba(33, 17, 10, 0.28);
+  cursor: default;
+}
+
+/* Avatar Trigger & Dropdown Menu */
+.avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--color-blush);
+  background: linear-gradient(180deg, var(--color-rose-deep) 0%, var(--color-rose-darker) 100%);
+  color: var(--color-peach-cream);
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 4px 12px rgba(33, 17, 10, 0.3);
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.avatar-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--color-golden-light);
+}
+
+.avatar-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: var(--z-menu);
+  min-width: 220px;
+  border-radius: var(--radius-panel-sm);
+  padding: 0.5rem;
+  color: var(--color-peach-cream);
+}
+
+.avatar-menu::before {
+  background: var(--glass-dark-bg-menu);
+}
+
+.avatar-menu__header {
+  padding: 0.5rem 0.75rem 0.65rem;
+  border-bottom: 1px solid var(--glass-dark-border);
+  margin-bottom: 0.35rem;
+}
+
+.avatar-menu__name {
+  display: block;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--color-peach-cream);
+}
+
+.avatar-menu__email {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--color-blush);
+  word-break: break-all;
+}
+
+.avatar-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-radius: var(--radius-input);
+  background: transparent;
+  color: var(--color-peach-cream);
+  font-family: var(--font-body);
+  font-size: 0.94rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.avatar-menu__item:hover {
+  background: rgba(255, 246, 234, 0.14);
+}
+
+.avatar-menu__item[aria-current='page'] {
+  background: rgba(154, 58, 71, 0.72);
+  font-weight: 700;
+}
+
+.avatar-menu__mobile-section {
+  display: none;
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--glass-dark-border);
+}
+
+/* Body area: narrow left sidebar + main workspace */
+.app-body {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
+.app-sidebar {
+  width: 112px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 1rem 0.55rem 1.25rem;
+  border-radius: 0;
+}
+
+.app-sidebar::before {
+  border-top: none;
+  border-left: none;
+  border-bottom: none;
+}
+
+.app-sidebar__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  position: sticky;
+  bottom: 1.25rem;
+}
+
+.sidebar-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.5rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-input);
+  background: transparent;
+  color: var(--color-peach-cream);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.sidebar-btn:hover {
+  background: rgba(255, 246, 234, 0.14);
+  border-color: rgba(255, 246, 234, 0.24);
+}
+
+.sidebar-btn[aria-current='page'] {
+  background: rgba(154, 58, 71, 0.78);
+  border-color: rgba(255, 232, 224, 0.45);
+}
+
+.sidebar-btn__icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+/* Main Column */
+.app-content {
+  flex: 1;
+  min-width: 0;
+  padding: 1rem 1.5rem 2.5rem;
+  max-width: 1160px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* Wallet Pills Bar centred under the top bar */
+.wallet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem 2rem;
+  margin: 0.25rem 0 1.35rem;
+}
+
+.app-main {
+  width: 100%;
+}
+
+/* Reminder Failure Notice Banner */
+.failure-banner {
+  margin-bottom: 1.25rem;
+}
+
+.failure-banner__title {
+  margin: 0 0 0.45rem 0;
+  font-weight: 700;
+  color: var(--color-error-text);
+}
+
+.failure-banner__list {
+  margin: 0 0 0.75rem 0;
+  padding-left: 1.25rem;
+}
+
+/* Unauthenticated & Profile Setup Centred Card */
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 460px;
+}
+
+.auth-card__brand {
+  text-align: center;
+  font-family: var(--font-heading);
+  font-size: clamp(1.85rem, 4vw, 2.4rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-rose-deep);
+  margin: 0 0 0.25rem 0;
+}
+
+.auth-card__subtitle {
+  text-align: center;
+  margin: 0 0 1.25rem 0;
+  color: var(--color-trunk-brown);
+}
+
+.auth-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.auth-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 1.15rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--glass-row-border);
+}
+
+/* Responsive: collapse sidebar into avatar menu below 768px */
+@media (max-width: 767px) {
+  .topbar__inner {
+    padding: 0.5rem 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .topbar__brand {
+    font-size: 1.1rem;
+  }
+
+  .topbar__nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-around;
+    padding-top: 0.25rem;
+    border-top: 1px solid rgba(255, 246, 234, 0.14);
+  }
+
+  .topbar__tab {
+    padding: 0.4rem 0.85rem;
+    font-size: 0.92rem;
+  }
+
+  .app-sidebar {
+    display: none;
+  }
+
+  .avatar-menu__mobile-section {
+    display: block;
+  }
+
+  .app-content {
+    padding: 0.85rem 0.85rem 2rem;
+  }
+
+  .wallet-bar {
+    gap: 0.65rem 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar__tab,
+  .avatar-btn,
+  .avatar-menu__item,
+  .sidebar-btn {
+    transition: none;
+  }
+
+  .avatar-btn:hover {
+    transform: none;
+  }
+}
