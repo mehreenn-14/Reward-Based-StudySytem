@@ -205,6 +205,86 @@ export function updateTaskTargetDate(taskId: string, targetDate: string): Promis
   });
 }
 
+export function completeTask(taskId: string): Promise<TaskData> {
+  return jsonRequest(`/api/tasks/${encodeURIComponent(taskId)}/complete`, 'POST', {});
+}
+
+export async function fetchRewards(): Promise<RewardData[]> {
+  const res = await jsonRequest<{ rewards: RewardData[] }>('/api/rewards', 'GET');
+  return res.rewards;
+}
+
+export function createReward(input: { title: string; cost: number }): Promise<RewardData> {
+  return jsonRequest('/api/rewards', 'POST', input);
+}
+
+export function updateReward(
+  rewardId: string,
+  input: { title?: string; cost?: number },
+): Promise<RewardData> {
+  return jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'PATCH', input);
+}
+
+export async function deleteReward(rewardId: string): Promise<void> {
+  await jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'DELETE', {});
+}
+
+export function buyReward(rewardId: string, requestId: string): Promise<BuyRewardResultData> {
+  return jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}/buy`, 'POST', { requestId });
+}
+
+export async function fetchGoals(): Promise<GoalData[]> {
+  const res = await jsonRequest<{ goals: GoalData[] }>('/api/goals', 'GET');
+  return res.goals;
+}
+
+export function createGoal(input: { text: string }): Promise<GoalData> {
+  return jsonRequest('/api/goals', 'POST', input);
+}
+
+export function updateGoal(goalId: string, input: { text: string }): Promise<GoalData> {
+  return jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'PATCH', input);
+}
+
+export async function deleteGoal(goalId: string): Promise<void> {
+  await jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'DELETE', {});
+}
+
+export async function fetchReminders(): Promise<ReminderScheduleData[]> {
+  const res = await jsonRequest<{ reminders: ReminderScheduleData[] }>('/api/reminders', 'GET');
+  return res.reminders;
+}
+
+export function createReminder(input: {
+  kind: ReminderKind;
+  localDate?: string;
+  localTime: string;
+  message: string;
+}): Promise<ReminderScheduleData> {
+  const payload: Record<string, unknown> = {
+    kind: input.kind,
+    localTime: input.localTime,
+    message: input.message,
+  };
+  if (input.kind === 'ONE_OFF' && input.localDate !== undefined) {
+    payload.localDate = input.localDate;
+  }
+  return jsonRequest('/api/reminders', 'POST', payload);
+}
+
+export async function deleteReminder(scheduleId: string): Promise<void> {
+  await jsonRequest(`/api/reminders/${encodeURIComponent(scheduleId)}`, 'DELETE', {});
+}
+
+export async function consumeReminderNotices(): Promise<ReminderFailureNoticeData[]> {
+  const res = await jsonRequest<{ notices: ReminderFailureNoticeData[] }>(
+    '/api/reminders/notices',
+    'POST',
+    {},
+  );
+  return res.notices;
+}
+
 export type StudySessionState = 'ACTIVE' | 'PAUSED' | 'STOPPED' | 'INTERRUPTED';
 
 export interface StudyConfirmationData {

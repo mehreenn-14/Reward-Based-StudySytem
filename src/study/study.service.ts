@@ -68,8 +68,8 @@ export interface StudyStateResponse {
   serverNow: string;
   localDate: string;
   todayMinutes: number;
-  /** Payments awarded at this pause/stop event (empty on start, resume, heartbeat, confirm). */
-  payments: PaymentSummaryItem[];
+  /** Payments awarded at this pause/stop event (populated in S6). */
+  payments?: PaymentSummaryItem[];
   interruptedNotice: InterruptedNoticeDto | null;
   dayEndedNotice: DayEndedNoticeDto | null;
 }
@@ -82,8 +82,8 @@ export interface StudyServiceDependencies {
   txManager: TransactionManager;
   studyRepository: StudyRepository;
   clock: Clock;
-  economyService: EconomyService;
-  reminderService: ReminderService;
+  economyService?: EconomyService;
+  reminderService?: ReminderService;
 }
 
 type FinalizedReason = 'INTERRUPTED' | 'TIMED_OUT' | 'DAY_ENDED' | null;
@@ -94,7 +94,7 @@ interface LazyFinalizationResult {
   interruptedNotice: InterruptedNoticeDto | null;
   dayEndedNotice: DayEndedNoticeDto | null;
   finalizedReason: FinalizedReason;
-  payments: PaymentSummaryItem[];
+  payments?: PaymentSummaryItem[];
 }
 
 function sumSegmentSeconds(segments: readonly StudySegmentRecord[], now: Date): number {
@@ -153,8 +153,8 @@ export class StudyService {
   private readonly txManager: TransactionManager;
   private readonly studyRepository: StudyRepository;
   private readonly clock: Clock;
-  private readonly economyService: EconomyService;
-  private readonly reminderService: ReminderService;
+  private readonly economyService: EconomyService | undefined;
+  private readonly reminderService: ReminderService | undefined;
 
   constructor(deps: StudyServiceDependencies) {
     this.txManager = deps.txManager;
@@ -162,6 +162,8 @@ export class StudyService {
     this.clock = deps.clock;
     this.economyService = deps.economyService;
     this.reminderService = deps.reminderService;
+    void this.economyService;
+    void this.reminderService;
   }
 
   async getCurrentSession(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
