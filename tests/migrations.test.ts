@@ -58,6 +58,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(first.applied).toContain('202611270000_create_reminders.sql');
     expect(first.applied).toContain('202611270000_study_sessions_and_segments.sql');
     expect(first.applied).toContain('202611280000_study_payments.sql');
+    expect(first.applied).toContain('202611281200_add_study_payments_day_minutes_total.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
@@ -69,6 +70,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(second.skipped).toContain('202611270000_create_reminders.sql');
     expect(second.skipped).toContain('202611270000_study_sessions_and_segments.sql');
     expect(second.skipped).toContain('202611280000_study_payments.sql');
+    expect(second.skipped).toContain('202611281200_add_study_payments_day_minutes_total.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -347,6 +349,95 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         'study_segments_user_local_date_idx',
         'study_sessions_one_open_per_user_idx',
       ]);
+    });
+
+    it('enforces study_payments columns (including day_minutes_total), CHECK >= 0, unique (session_id, event_no, local_date), and user/day index (S6, BR-015, ADR-002, ADR-003)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-studypay1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+      const s1 = await pool.query<{ id: string }>(
+        `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
+         VALUES ($1, 'STOPPED', 'UTC', now(), now())
+         RETURNING id`,
+        [userId],
+      );
+      const sessionId = s1.rows[0]!.id;
+
+      const cols = await pool.query<{ column_name: string; data_type: string }>(
+        `SELECT column_name, data_type
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'study_payments'
+         ORDER BY column_name`,
+      );
+      const colMap = Object.fromEntries(cols.rows.map((c) => [c.column_name, c.data_type]));
+      expect(Object.keys(colMap)).toEqual([
+        'coins_paid',
+        'created_at',
+        'day_minutes_total',
+        'event_no',
+        'id',
+        'local_date',
+        'points_paid',
+        'session_id',
+        'user_id',
+      ]);
+      expect(colMap.day_minutes_total).toBe('integer');
+
+      // Omitting day_minutes_total defaults to 0 (keeps S15 test seeds compatible)
+      const insertedDefault = await pool.query<{ day_minutes_total: number }>(
+        `INSERT INTO study_payments (session_id, user_id, local_date, event_no, coins_paid, points_paid)
+         VALUES ($1, $2, '2026-11-28', 1, 10, 5)
+         RETURNING day_minutes_total`,
+        [sessionId, userId],
+      );
+      expect(insertedDefault.rows[0]?.day_minutes_total).toBe(0);
+
+      // Duplicate (session_id, event_no, local_date) rejected by UNIQUE constraint
+      await expect(
+        pool.query(
+          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+           VALUES ($1, $2, '2026-11-28', 1, 30, 10, 5)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+
+      // Same session_id and event_no on a different local_date (midnight split) is allowed
+      await pool.query(
+        `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+         VALUES ($1, $2, '2026-11-29', 1, 20, 6, 3)`,
+        [sessionId, userId],
+      );
+
+      // Negative day_minutes_total, coins_paid, or points_paid rejected by CHECK >= 0
+      await expect(
+        pool.query(
+          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+           VALUES ($1, $2, '2026-11-28', 2, -1, 0, 0)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(
+          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+           VALUES ($1, $2, '2026-11-28', 2, 0, -1, 0)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(
+          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+           VALUES ($1, $2, '2026-11-28', 2, 0, 0, -1)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+
+      const idx = await pool.query<{ indexname: string }>(
+        `SELECT indexname
+         FROM pg_indexes
+         WHERE tablename = 'study_payments' AND indexname = 'study_payments_user_local_date_idx'`,
+      );
+      expect(idx.rows).toHaveLength(1);
     });
 
     it('enforces rewards columns (no Task column, no redeemed flag), title CHECK, and cost >= 10 CHECK (FR-013, BR-016, ADR-001)', async () => {

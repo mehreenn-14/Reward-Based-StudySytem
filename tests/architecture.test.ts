@@ -799,4 +799,139 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(indexContent).toContain('challengeService: challengeDeletionService');
     expect(indexContent).toContain('PendingChallengeAccountDeletion');
   });
+
+  it('enforces S6 StudyService boundaries: calls only EconomyService/ReminderService via public index, never touches wallets or economy_transactions, no external call inside txManager.run, and wired with PgEconomyService (S6, FR-006, BR-015, ADR-001, ADR-002, ADR-003)', () => {
+    const studyServiceFile = path.join(SRC_ROOT, 'study', 'study.service.ts');
+    const studyRepoFile = path.join(SRC_ROOT, 'study', 'study.repository.ts');
+
+    // Allowed: importing EconomyService and ReminderService strictly via public index.js
+    expect(
+      checkFileViolations(
+        studyServiceFile,
+        [
+          `import type { EconomyService } from '../economy/index.js';`,
+          `import type { ReminderService } from '../reminder/index.js';`,
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+
+    // Forbidden: StudyService calling user, task, reward, or challenge
+    for (const forbidden of ['user', 'task', 'reward', 'challenge']) {
+      expect(
+        checkFileViolations(
+          studyServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: StudyService importing economy or reminder internals
+    for (const badInternal of [
+      `import { PgEconomyService } from '../economy/economy.service.js';`,
+      `import { creditWallet } from '../economy/economy.repository.js';`,
+      `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      `import { ReminderRepository } from '../reminder/reminder.repository.js';`,
+    ]) {
+      expect(checkFileViolations(studyServiceFile, badInternal)).toHaveLength(1);
+    }
+
+    // Forbidden: StudyRepository writing to wallets or economy_transactions
+    expect(
+      checkFileViolations(
+        studyRepoFile,
+        `const sql = 'UPDATE wallets SET coins_balance = coins_balance + 10 WHERE user_id = $1';`,
+      ),
+    ).toHaveLength(1);
+    expect(
+      checkFileViolations(
+        studyRepoFile,
+        `const sql = 'INSERT INTO economy_transactions (user_id, kind) VALUES ($1, $2)';`,
+      ),
+    ).toHaveLength(1);
+
+    // Forbidden: any other service or presentation writing to study tables
+    for (const studyTable of ['study_sessions', 'study_segments', 'study_payments']) {
+      for (const other of ['user', 'economy', 'task', 'reward', 'challenge', 'reminder']) {
+        const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+        expect(
+          checkFileViolations(badFile, `const sql = 'DELETE FROM ${studyTable} WHERE user_id = $1';`),
+        ).toHaveLength(1);
+      }
+      const badController = path.join(
+        SRC_ROOT,
+        'presentation',
+        'controllers',
+        'study.controller.ts',
+      );
+      expect(
+        checkFileViolations(
+          badController,
+          `const sql = 'INSERT INTO ${studyTable} (user_id) VALUES ($1)';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Actual src/study/* files import only allowed service modules (economy, reminder) and never reference wallets or economy_transactions in SQL
+    const studyFiles = collectTsFiles(path.join(SRC_ROOT, 'study'));
+    expect(studyFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of studyFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'study') {
+          importedServices.add(targetArea);
+        }
+      }
+      const referencedTables = extractSqlReferencedTables(content);
+      expect(referencedTables).not.toContain('wallets');
+      expect(referencedTables).not.toContain('economy_transactions');
+    }
+    expect(Array.from(importedServices).sort()).toEqual(['economy', 'reminder']);
+
+    // Static check: no external HTTP/provider call inside any txManager.run(...) callback in src/study/study.service.ts (ADR-001)
+    const studyServiceSource = stripComments(fs.readFileSync(studyServiceFile, 'utf8'));
+    let searchFrom = 0;
+    let txBlockCount = 0;
+    while (true) {
+      const idx = studyServiceSource.indexOf('this.txManager.run(', searchFrom);
+      if (idx === -1) break;
+      let depth = 0;
+      let endIdx = -1;
+      for (let i = idx + 'this.txManager.run'.length; i < studyServiceSource.length; i += 1) {
+        const ch = studyServiceSource[i];
+        if (ch === '(') depth += 1;
+        else if (ch === ')') {
+          depth -= 1;
+          if (depth === 0) {
+            endIdx = i;
+            break;
+          }
+        }
+      }
+      expect(endIdx).toBeGreaterThan(idx);
+      const txBlock = studyServiceSource.slice(idx, endIdx + 1);
+      expect(txBlock).not.toMatch(/\b(?:fetch|axios|authGateway|emailService)\b|https?:\/\//i);
+      txBlockCount += 1;
+      searchFrom = endIdx + 1;
+    }
+    expect(txBlockCount).toBeGreaterThan(0);
+
+    // Study controller obeys presentation rules and contains no SQL
+    const studyControllerFile = path.join(
+      SRC_ROOT,
+      'presentation',
+      'controllers',
+      'study.controller.ts',
+    );
+    const studyControllerContent = fs.readFileSync(studyControllerFile, 'utf8');
+    expect(checkFileViolations(studyControllerFile, studyControllerContent)).toEqual([]);
+    expect(extractSqlReferencedTables(studyControllerContent)).toEqual([]);
+
+    // Composition root wires real economyService into createStudyService
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('createStudyService({ pool, clock, economyService, reminderService })');
+  });
 });

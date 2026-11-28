@@ -149,7 +149,7 @@ describe('S5 Study Timer API & Service Key Checks (FR-004, NFR-003, BR-019, AC-0
       clock,
       appBaseUrl: 'http://localhost:5173',
     });
-    const studyService = createStudyService({ pool, clock });
+    const studyService = createStudyService({ pool, clock, economyService });
     const jwtVerifier = createLocalJoseJwtVerifier({
       jwks: authGateway.getJwks(),
       issuer: authGateway.issuer,

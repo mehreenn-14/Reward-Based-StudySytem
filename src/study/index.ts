@@ -27,10 +27,12 @@ export {
   type StudySessionState,
 } from './study.timer.js';
 export {
+  buildStudyAwardKey,
   StudyService,
   type DayEndedNoticeDto,
   type FinalizeTimedOutResult,
   type InterruptedNoticeDto,
+  type PaymentSummaryItem,
   type StudyConfirmationDto,
   type StudySessionDto,
   type StudyStateResponse,
@@ -38,8 +40,8 @@ export {
 
 export interface CreateStudyServiceOptions {
   pool: Pool;
+  economyService: EconomyService;
   clock?: Clock;
-  economyService?: EconomyService;
   reminderService?: ReminderService;
 }
 
