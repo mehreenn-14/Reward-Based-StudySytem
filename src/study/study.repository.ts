@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import type { Tx } from '../shared/types.js';
 import { SessionAlreadyOpenError } from './study.errors.js';
+import type { MinimumHistoryEntry } from './study.streak.js';
 import type { SegmentPiece, StudySessionState } from './study.timer.js';
 
 export interface StudyPaymentRecord {
@@ -499,5 +500,72 @@ export class StudyRepository {
       openSegmentId: row.open_segment_id,
       openSegmentStartedAt: row.open_segment_started_at,
     }));
+  }
+
+  // ── Streak settings (FR-005, BR-021, ADR-003) ──────────────────────────────
+
+  /**
+   * Upserts the Student's daily study minimum for a given Day (BR-021).
+   * Changing the minimum twice on the same Day keeps only the last value.
+   * Earlier rows are never modified — a change applies from the day it is made.
+   */
+  async upsertStreakMinimum(
+    tx: Tx,
+    params: { userId: string; minMinutes: number; effectiveFrom: string },
+  ): Promise<void> {
+    await tx.query(
+      `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+       VALUES ($1, $2, $3::date)
+       ON CONFLICT (user_id, effective_from)
+       DO UPDATE SET min_minutes = EXCLUDED.min_minutes`,
+      [params.userId, params.minMinutes, params.effectiveFrom],
+    );
+  }
+
+  /**
+   * Returns the full settings history for a Student, ordered by effective_from ASC.
+   * Dates are returned as plain 'YYYY-MM-DD' strings to avoid pg DATE shifting.
+   */
+  async findStreakSettings(
+    tx: Tx,
+    userId: string,
+  ): Promise<MinimumHistoryEntry[]> {
+    const result = await tx.query<{ effective_from: string; min_minutes: number }>(
+      `SELECT effective_from::text AS effective_from, min_minutes
+       FROM streak_settings
+       WHERE user_id = $1
+       ORDER BY effective_from ASC`,
+      [userId],
+    );
+    return result.rows.map((row) => ({
+      effectiveFrom: row.effective_from,
+      minutes: row.min_minutes,
+    }));
+  }
+
+  /**
+   * Returns closed segment totals grouped by local_date, starting from the given date.
+   * Used to build the dayTotals map for streak calculation (BR-021).
+   * SUM returns bigint in pg which comes as a string — cast to int.
+   */
+  async sumSegmentMinutesByDay(
+    tx: Tx,
+    userId: string,
+    fromDate: string,
+  ): Promise<Map<string, number>> {
+    const result = await tx.query<{ local_date: string; minutes: number }>(
+      `SELECT local_date::text AS local_date, SUM(minutes)::int AS minutes
+       FROM study_segments
+       WHERE user_id = $1
+         AND minutes IS NOT NULL
+         AND local_date >= $2::date
+       GROUP BY local_date`,
+      [userId, fromDate],
+    );
+    const map = new Map<string, number>();
+    for (const row of result.rows) {
+      map.set(row.local_date, row.minutes);
+    }
+    return map;
   }
 }

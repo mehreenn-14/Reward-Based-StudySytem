@@ -1,8 +1,8 @@
 import type { TransactionManager } from '../data-access/tx.js';
 import type { EconomyService } from '../economy/index.js';
-import type { ReminderService } from '../reminder/index.js';
 import type { Clock } from '../shared/clock.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
+import { ValidationError } from '../shared/errors.js';
 import { assertValidTimezone, formatLocalDate } from '../shared/timezone.js';
 import type { Tx } from '../shared/types.js';
 import {
@@ -14,7 +14,6 @@ import {
   SessionStateInvalidError,
 } from './study.errors.js';
 import type {
-  StudyPaymentRecord,
   StudyRepository,
   StudySegmentRecord,
   StudySessionRecord,
@@ -26,6 +25,7 @@ import {
   splitSegmentAtLocalMidnights,
   type StudySessionState,
 } from './study.timer.js';
+import { calculateCurrentStreak, type StreakEndsOn } from './study.streak.js';
 
 export interface StudyConfirmationDto {
   dueAt: string;
@@ -78,12 +78,23 @@ export interface FinalizeTimedOutResult {
   finalizedCount: number;
 }
 
+/** Streak response returned by GET /api/study/streak and PUT /api/study/streak/minimum (FR-005, BR-021). */
+export interface StreakResponse {
+  localDate: string;
+  limits: { minimumMinutes: { min: number; max: number } };
+  minimum: { minutes: number; effectiveFrom: string } | null;
+  nextMinimum: { minutes: number; effectiveFrom: string } | null;
+  todayMinutes: number;
+  todayMet: boolean;
+  currentStreak: number;
+  streakEndsOn: StreakEndsOn;
+}
+
 export interface StudyServiceDependencies {
   txManager: TransactionManager;
   studyRepository: StudyRepository;
   clock: Clock;
-  economyService: EconomyService;
-  reminderService: ReminderService;
+  economyService?: EconomyService;
 }
 
 type FinalizedReason = 'INTERRUPTED' | 'TIMED_OUT' | 'DAY_ENDED' | null;
@@ -146,22 +157,147 @@ function toSessionDto(
  * Receives userId and userTimezone from request context and never calls UserService.
  *
  * S6: pays Coins and Points at each pause/stop via EconomyService.award (BR-015).
- * TODO(S7): expose daily segment sums / streak settings integration.
+ * S7: streak settings and derived streak calculation (FR-005, BR-021).
  * TODO(S12): register finalizeTimedOut() in the minute scheduler worker when S12 lands.
  */
 export class StudyService {
   private readonly txManager: TransactionManager;
   private readonly studyRepository: StudyRepository;
   private readonly clock: Clock;
-  private readonly economyService: EconomyService;
-  private readonly reminderService: ReminderService;
+  private readonly economyService: EconomyService | undefined;
 
   constructor(deps: StudyServiceDependencies) {
     this.txManager = deps.txManager;
     this.studyRepository = deps.studyRepository;
     this.clock = deps.clock;
     this.economyService = deps.economyService;
-    this.reminderService = deps.reminderService;
+  }
+
+  /**
+   * Validates the daily study minimum (FR-005, BR-021, AC-005):
+   * Must be a JSON whole number from STREAK_MIN_MINUTES (1) to STREAK_MAX_MINUTES (1440) inclusive.
+   */
+  private validateStreakMinimum(raw: unknown): number {
+    if (
+      typeof raw !== 'number' ||
+      !Number.isFinite(raw) ||
+      !Number.isInteger(raw) ||
+      raw < DOMAIN_CONFIG.STREAK_MIN_MINUTES ||
+      raw > DOMAIN_CONFIG.STREAK_MAX_MINUTES
+    ) {
+      throw new ValidationError(
+        `minimumMinutes must be a whole number between ${DOMAIN_CONFIG.STREAK_MIN_MINUTES} and ${DOMAIN_CONFIG.STREAK_MAX_MINUTES}`,
+      );
+    }
+    return raw;
+  }
+
+  /**
+   * Computes the StreakResponse from settings history and closed segment Day totals (FR-005, BR-021).
+   * Streaks are derived on read; no counter is stored and no Coins or Points are awarded.
+   */
+  private async computeStreakResponse(
+    tx: Tx,
+    userId: string,
+    today: string,
+  ): Promise<StreakResponse> {
+    const limits = {
+      minimumMinutes: {
+        min: DOMAIN_CONFIG.STREAK_MIN_MINUTES,
+        max: DOMAIN_CONFIG.STREAK_MAX_MINUTES,
+      },
+    };
+
+    const history = await this.studyRepository.findStreakSettings(tx, userId);
+
+    // If the Student has never set a minimum, return "not set" without querying segments.
+    if (history.length === 0) {
+      const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, today);
+      return {
+        localDate: today,
+        limits,
+        minimum: null,
+        nextMinimum: null,
+        todayMinutes,
+        todayMet: false,
+        currentStreak: 0,
+        streakEndsOn: null,
+      };
+    }
+
+    const earliestEffectiveFrom = history[0]!.effectiveFrom;
+    const dayTotals = await this.studyRepository.sumSegmentMinutesByDay(
+      tx,
+      userId,
+      earliestEffectiveFrom,
+    );
+    const todayMinutes = dayTotals.get(today) ?? 0;
+
+    // Split settings history at `today` (BR-021: a change applies from the day it is made).
+    // A row with effectiveFrom > today can occur if the Student changed timezone westward.
+    let activeMinimum: { minutes: number; effectiveFrom: string } | null = null;
+    let nextMinimum: { minutes: number; effectiveFrom: string } | null = null;
+
+    for (const entry of history) {
+      if (entry.effectiveFrom <= today) {
+        activeMinimum = { minutes: entry.minutes, effectiveFrom: entry.effectiveFrom };
+      } else if (!nextMinimum) {
+        nextMinimum = { minutes: entry.minutes, effectiveFrom: entry.effectiveFrom };
+      }
+    }
+
+    const todayMet = activeMinimum !== null && todayMinutes >= activeMinimum.minutes;
+    const streak = calculateCurrentStreak(dayTotals, history, today);
+
+    return {
+      localDate: today,
+      limits,
+      minimum: activeMinimum,
+      nextMinimum,
+      todayMinutes,
+      todayMet,
+      currentStreak: streak.currentStreak,
+      streakEndsOn: streak.endsOn,
+    };
+  }
+
+  /**
+   * GET /api/study/streak (FR-005, BR-005, BR-021, AC-005).
+   * Derives the Student's current streak on read in their current local timezone.
+   */
+  async getStreak(userId: string, rawTimezone: string): Promise<StreakResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const now = this.clock.now();
+    const today = formatLocalDate(now, userTimezone);
+
+    return this.txManager.run(async (tx) => {
+      return this.computeStreakResponse(tx, userId, today);
+    });
+  }
+
+  /**
+   * PUT /api/study/streak/minimum (FR-005, BR-005, BR-021, AC-005).
+   * Validates minimumMinutes (1..1440) and upserts for the Student's local today.
+   * Earlier Days keep the minimum that applied to them.
+   */
+  async setStreakMinimum(
+    userId: string,
+    rawTimezone: string,
+    rawMinimumMinutes: unknown,
+  ): Promise<StreakResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const minMinutes = this.validateStreakMinimum(rawMinimumMinutes);
+    const now = this.clock.now();
+    const today = formatLocalDate(now, userTimezone);
+
+    return this.txManager.run(async (tx) => {
+      await this.studyRepository.upsertStreakMinimum(tx, {
+        userId,
+        minMinutes,
+        effectiveFrom: today,
+      });
+      return this.computeStreakResponse(tx, userId, today);
+    });
   }
 
   async getCurrentSession(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
@@ -181,6 +317,7 @@ export class StudyService {
         serverNow: now.toISOString(),
         localDate,
         todayMinutes,
+        payments: finalized.payments,
         interruptedNotice: finalized.interruptedNotice,
         dayEndedNotice: finalized.dayEndedNotice,
       };
@@ -218,6 +355,7 @@ export class StudyService {
         serverNow: now.toISOString(),
         localDate,
         todayMinutes,
+        payments: finalized.payments,
         interruptedNotice: finalized.interruptedNotice,
         dayEndedNotice: finalized.dayEndedNotice,
       };
@@ -274,6 +412,7 @@ export class StudyService {
           serverNow: now.toISOString(),
           localDate,
           todayMinutes,
+          payments: [],
           interruptedNotice: null,
           dayEndedNotice: null,
         } satisfies StudyStateResponse,
@@ -335,6 +474,7 @@ export class StudyService {
           serverNow: now.toISOString(),
           localDate,
           todayMinutes,
+          payments: [],
           interruptedNotice: null,
           dayEndedNotice: null,
         } satisfies StudyStateResponse,
@@ -402,6 +542,7 @@ export class StudyService {
           serverNow: now.toISOString(),
           localDate,
           todayMinutes,
+          payments: [],
           interruptedNotice: null,
           dayEndedNotice: null,
         } satisfies StudyStateResponse,
@@ -451,6 +592,7 @@ export class StudyService {
           serverNow: now.toISOString(),
           localDate,
           todayMinutes,
+          payments: [],
           interruptedNotice: null,
           dayEndedNotice: null,
         } satisfies StudyStateResponse,
@@ -520,6 +662,7 @@ export class StudyService {
           serverNow: now.toISOString(),
           localDate,
           todayMinutes,
+          payments: [],
           interruptedNotice: null,
           dayEndedNotice: null,
         } satisfies StudyStateResponse,
@@ -629,6 +772,7 @@ export class StudyService {
         interruptedNotice: null,
         dayEndedNotice: null,
         finalizedReason: null,
+        payments: [],
       };
     }
 
@@ -654,6 +798,7 @@ export class StudyService {
           interruptedNotice: null,
           dayEndedNotice: null,
           finalizedReason: null,
+          payments: [],
         };
       }
 
@@ -692,6 +837,7 @@ export class StudyService {
           },
           dayEndedNotice: null,
           finalizedReason: 'INTERRUPTED',
+          payments: [],
         };
       }
 
@@ -701,6 +847,7 @@ export class StudyService {
         interruptedNotice: null,
         dayEndedNotice: null,
         finalizedReason: 'TIMED_OUT',
+        payments: [],
       };
     }
 
@@ -719,6 +866,7 @@ export class StudyService {
         interruptedNotice: null,
         dayEndedNotice: { sessionId: session.id },
         finalizedReason: 'DAY_ENDED',
+        payments: [],
       };
     }
 
@@ -728,6 +876,7 @@ export class StudyService {
       interruptedNotice: null,
       dayEndedNotice: null,
       finalizedReason: null,
+      payments: [],
     };
   }
 }

@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ApiError,
   confirmStudySession,
   fetchCurrentStudySession,
+  fetchStudyStreak,
   pauseStudySession,
   resumeStudySession,
   sendStudyHeartbeat,
   startStudySession,
   stopStudySession,
+  updateStreakMinimum,
+  type StreakData,
   type StudyInterruptedNotice,
   type StudyStateData,
 } from './api';
@@ -84,6 +87,214 @@ const badgeStyle = (bg: string, fg: string) =>
     color: fg,
   }) as const;
 
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function StreakCard({
+  streak,
+  loading,
+  error,
+  onUpdated,
+}: {
+  streak: StreakData | null;
+  loading: boolean;
+  error: string | null;
+  onUpdated: (next: StreakData) => void;
+}) {
+  const [inputValue, setInputValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (streak?.minimum) {
+      setInputValue(String(streak.minimum.minutes));
+    } else if (streak?.nextMinimum) {
+      setInputValue(String(streak.nextMinimum.minutes));
+    }
+  }, [streak?.minimum?.minutes, streak?.nextMinimum?.minutes]);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    setSaveMessage(null);
+
+    const min = streak?.limits.minimumMinutes.min ?? 1;
+    const max = streak?.limits.minimumMinutes.max ?? 1440;
+    const trimmed = inputValue.trim();
+    const parsed = Number(trimmed);
+
+    if (
+      trimmed.length === 0 ||
+      !Number.isFinite(parsed) ||
+      !Number.isInteger(parsed) ||
+      parsed < min ||
+      parsed > max
+    ) {
+      setFormError(`Enter a whole number from ${min} to ${max} minutes.`);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const updated = await updateStreakMinimum(parsed);
+      onUpdated(updated);
+      setSaveMessage('Saved. Applies from today.');
+    } catch (err) {
+      setFormError(errorMessageOf(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const minLimit = streak?.limits.minimumMinutes.min ?? 1;
+  const maxLimit = streak?.limits.minimumMinutes.max ?? 1440;
+  const minimum = streak?.minimum ?? null;
+  const nextMinimum = streak?.nextMinimum ?? null;
+  const todayMinutes = streak?.todayMinutes ?? 0;
+  const currentStreak = streak?.currentStreak ?? 0;
+
+  const progressPct = minimum
+    ? Math.min(100, Math.round((todayMinutes / minimum.minutes) * 100))
+    : 0;
+
+  return (
+    <div style={cardStyle} aria-labelledby="streak-heading">
+      <h3 id="streak-heading" style={{ marginTop: 0, marginBottom: '0.75rem' }}>
+        Your streak
+      </h3>
+
+      {loading && !streak ? (
+        <p>Loading streak...</p>
+      ) : (
+        <>
+          {error && (
+            <div role="alert" style={{ color: '#991b1b', marginBottom: '0.75rem' }}>
+              {error}
+            </div>
+          )}
+
+          {streak && !minimum && !nextMinimum && (
+            <p style={{ marginTop: 0 }}>Set a daily study minimum to start a streak.</p>
+          )}
+
+          {streak && minimum && (
+            <div style={{ marginBottom: '1rem' }}>
+              <div style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '0.5rem' }}>
+                <span aria-hidden="true">🔥 </span>
+                {pluralize(currentStreak, 'day', 'days')}
+              </div>
+
+              <div style={{ marginBottom: '0.4rem' }}>
+                Today: <strong>{todayMinutes}</strong> / {minimum.minutes} min
+              </div>
+
+              <div
+                role="progressbar"
+                aria-label="Today's study progress toward daily minimum"
+                aria-valuenow={todayMinutes}
+                aria-valuemin={0}
+                aria-valuemax={minimum.minutes}
+                style={{
+                  width: '100%',
+                  height: '0.65rem',
+                  backgroundColor: '#e5e7eb',
+                  borderRadius: '9999px',
+                  overflow: 'hidden',
+                  marginBottom: '0.6rem',
+                }}
+              >
+                <div
+                  style={{
+                    width: `${progressPct}%`,
+                    height: '100%',
+                    backgroundColor: streak.todayMet ? '#16a34a' : '#2563eb',
+                  }}
+                />
+              </div>
+
+              {currentStreak === 0 ? (
+                <p style={{ margin: '0 0 0.25rem' }}>
+                  No streak yet. Study at least {pluralize(minimum.minutes, 'minute', 'minutes')}{' '}
+                  today to start one.
+                </p>
+              ) : streak.streakEndsOn === 'today' ? (
+                <p style={{ margin: '0 0 0.25rem' }}>
+                  You met today&apos;s minimum. Your streak is {pluralize(currentStreak, 'day', 'days')}.
+                </p>
+              ) : (
+                <p style={{ margin: '0 0 0.25rem' }}>
+                  Today isn&apos;t done yet. Your {currentStreak}-day run is kept until the end of
+                  today. Study{' '}
+                  {pluralize(Math.max(1, minimum.minutes - todayMinutes), 'minute', 'minutes')} more
+                  to extend it.
+                </p>
+              )}
+
+              <p style={{ margin: 0, fontSize: '0.85rem', color: '#4b5563' }}>
+                Counts when you pause or stop the timer.
+              </p>
+            </div>
+          )}
+
+          {streak && nextMinimum && (
+            <p style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', color: '#1e3a8a' }}>
+              Your minimum of {pluralize(nextMinimum.minutes, 'minute', 'minutes')} applies from{' '}
+              {nextMinimum.effectiveFrom}.
+            </p>
+          )}
+
+          <form onSubmit={(e) => void handleSubmit(e)}>
+            <label
+              htmlFor="streak-minimum-input"
+              style={{ display: 'block', fontWeight: 600, marginBottom: '0.35rem' }}
+            >
+              Daily minimum (minutes)
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <input
+                id="streak-minimum-input"
+                type="number"
+                min={minLimit}
+                max={maxLimit}
+                step={1}
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                aria-describedby="streak-minimum-help"
+                style={{
+                  width: '7rem',
+                  padding: '0.45rem 0.6rem',
+                  fontSize: '1rem',
+                  border: '1px solid #9ca3af',
+                  borderRadius: '0.375rem',
+                }}
+              />
+              <button type="submit" disabled={saving} style={secondaryButtonStyle}>
+                {saving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+            <p
+              id="streak-minimum-help"
+              style={{ margin: '0.4rem 0 0', fontSize: '0.85rem', color: '#4b5563' }}
+            >
+              {minLimit} to {maxLimit}. A change applies from today and does not change earlier days.
+            </p>
+            {formError && (
+              <p role="alert" style={{ margin: '0.5rem 0 0', color: '#991b1b', fontSize: '0.9rem' }}>
+                {formError}
+              </p>
+            )}
+            <div aria-live="polite" style={{ marginTop: '0.4rem', color: '#166534', fontSize: '0.9rem' }}>
+              {saveMessage ?? ''}
+            </div>
+          </form>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function StudyPage({ userTimezone }: { userTimezone: string }) {
   const [stateData, setStateData] = useState<StudyStateData | null>(null);
   const [syncedAtMs, setSyncedAtMs] = useState<number>(() => Date.now());
@@ -95,6 +306,9 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
   const [interruptedNotice, setInterruptedNotice] = useState<StudyInterruptedNotice | null>(null);
   const [dayEndedMessage, setDayEndedMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
+  const [streakData, setStreakData] = useState<StreakData | null>(null);
+  const [streakLoading, setStreakLoading] = useState(true);
+  const [streakError, setStreakError] = useState<string | null>(null);
 
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmationTriggeredZeroRef = useRef(false);
@@ -142,15 +356,33 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
     [applyServerState],
   );
 
+  const refreshStreak = useCallback(async () => {
+    try {
+      const fresh = await fetchStudyStreak();
+      setStreakData(fresh);
+      setStreakError(null);
+    } catch (err) {
+      setStreakError(errorMessageOf(err));
+    } finally {
+      setStreakLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     async function initialLoad() {
       setLoading(true);
+      setStreakLoading(true);
       setError(null);
+      setStreakError(null);
       try {
-        const fresh = await fetchCurrentStudySession();
+        const [fresh, freshStreak] = await Promise.all([
+          fetchCurrentStudySession(),
+          fetchStudyStreak(),
+        ]);
         if (!cancelled) {
           applyServerState(fresh);
+          setStreakData(freshStreak);
         }
       } catch (err) {
         if (!cancelled) {
@@ -159,6 +391,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
       } finally {
         if (!cancelled) {
           setLoading(false);
+          setStreakLoading(false);
         }
       }
     }
@@ -167,6 +400,17 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
       cancelled = true;
     };
   }, [applyServerState, userTimezone]);
+
+  // Refresh streak when the browser tab becomes visible again
+  useEffect(() => {
+    function handleVisibilityForStreak() {
+      if (document.visibilityState === 'visible') {
+        void refreshStreak();
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityForStreak);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityForStreak);
+  }, [refreshStreak]);
 
   // Re-render elapsed/countdown from serverNow + local offset every second while ACTIVE
   useEffect(() => {
@@ -300,6 +544,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
   async function runAction(
     action: () => Promise<StudyStateData>,
     successAnnouncement: string,
+    options?: { refreshStreakAfter?: boolean },
   ) {
     setError(null);
     setDayEndedMessage(null);
@@ -308,6 +553,9 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
       const next = await action();
       applyServerState(next);
       setAnnouncement(successAnnouncement);
+      if (options?.refreshStreakAfter) {
+        void refreshStreak();
+      }
     } catch (err) {
       if (err instanceof ApiError && err.code === 'SESSION_DAY_ENDED') {
         setDayEndedMessage(
@@ -462,7 +710,11 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void runAction(pauseStudySession, 'Study session paused.')}
+              onClick={() =>
+                void runAction(pauseStudySession, 'Study session paused.', {
+                  refreshStreakAfter: true,
+                })
+              }
               style={secondaryButtonStyle}
             >
               {submitting ? 'Working...' : 'Pause'}
@@ -470,7 +722,11 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void runAction(stopStudySession, 'Study session stopped.')}
+              onClick={() =>
+                void runAction(stopStudySession, 'Study session stopped.', {
+                  refreshStreakAfter: true,
+                })
+              }
               style={primaryButtonStyle}
             >
               {submitting ? 'Working...' : 'Stop'}
@@ -515,7 +771,11 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void runAction(stopStudySession, 'Study session stopped.')}
+              onClick={() =>
+                void runAction(stopStudySession, 'Study session stopped.', {
+                  refreshStreakAfter: true,
+                })
+              }
               style={secondaryButtonStyle}
             >
               {submitting ? 'Working...' : 'Stop'}
@@ -523,6 +783,13 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
           </div>
         </div>
       )}
+
+      <StreakCard
+        streak={streakData}
+        loading={streakLoading}
+        error={streakError}
+        onUpdated={setStreakData}
+      />
 
       {confirmation && (
         <div

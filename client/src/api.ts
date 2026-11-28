@@ -50,7 +50,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 async function jsonRequest<T>(
   url: string,
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
   body?: unknown,
 ): Promise<T> {
   const init: RequestInit = {
@@ -220,4 +220,28 @@ export function sendStudyHeartbeat(): Promise<StudyStateData> {
 
 export function confirmStudySession(): Promise<StudyStateData> {
   return jsonRequest('/api/study/sessions/current/confirm', 'POST', {});
+}
+
+export interface StreakMinimumEntry {
+  minutes: number;
+  effectiveFrom: string;
+}
+
+export interface StreakData {
+  localDate: string;
+  limits: { minimumMinutes: { min: number; max: number } };
+  minimum: StreakMinimumEntry | null;
+  nextMinimum: StreakMinimumEntry | null;
+  todayMinutes: number;
+  todayMet: boolean;
+  currentStreak: number;
+  streakEndsOn: 'today' | 'yesterday' | null;
+}
+
+export function fetchStudyStreak(): Promise<StreakData> {
+  return jsonRequest('/api/study/streak', 'GET');
+}
+
+export function updateStreakMinimum(minimumMinutes: number): Promise<StreakData> {
+  return jsonRequest('/api/study/streak/minimum', 'PUT', { minimumMinutes });
 }

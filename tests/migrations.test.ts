@@ -54,6 +54,8 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(first.applied).toContain('202611250000_baseline.sql');
     expect(first.applied).toContain('202611260000_create_tasks.sql');
     expect(first.applied).toContain('202611270000_study_sessions_and_segments.sql');
+    expect(first.applied).toContain('202611280000_study_payments.sql');
+    expect(first.applied).toContain('202611290000_streak_settings.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
@@ -61,6 +63,8 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(second.skipped).toContain('202611250000_baseline.sql');
     expect(second.skipped).toContain('202611260000_create_tasks.sql');
     expect(second.skipped).toContain('202611270000_study_sessions_and_segments.sql');
+    expect(second.skipped).toContain('202611280000_study_payments.sql');
+    expect(second.skipped).toContain('202611290000_streak_settings.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -72,6 +76,8 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(names).toEqual([
       'economy_transactions',
       'schema_migrations',
+      'streak_settings',
+      'study_payments',
       'study_segments',
       'study_sessions',
       'tasks',
@@ -333,6 +339,45 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         'study_segments_user_local_date_idx',
         'study_sessions_one_open_per_user_idx',
       ]);
+    });
+
+    it('enforces streak_settings columns, 1..1440 CHECK, and (user_id, effective_from) primary key (FR-005, BR-021, ADR-003)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-streak1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+
+      // Reject 0 and 1441 at database constraint level
+      await expect(
+        pool.query(
+          `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+           VALUES ($1, 0, '2026-11-28')`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(
+          `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+           VALUES ($1, 1441, '2026-11-28')`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // Accept 1 and 1440 on distinct dates
+      await pool.query(
+        `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+         VALUES ($1, 1, '2026-11-27'), ($1, 1440, '2026-11-28')`,
+        [userId],
+      );
+
+      // Duplicate (user_id, effective_from) rejected by primary key
+      await expect(
+        pool.query(
+          `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+           VALUES ($1, 30, '2026-11-28')`,
+          [userId],
+        ),
+      ).rejects.toThrow();
     });
   });
 });
