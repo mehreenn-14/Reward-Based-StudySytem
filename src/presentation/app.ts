@@ -72,7 +72,7 @@ export function createApp(deps: AppDependencies): Express {
   }
 
   if (deps.userService) {
-    apiRouter.use(createProfileRouter(deps.userService));
+    apiRouter.use(createProfileRouter(deps.userService, deps.cookieSecure ?? false));
   }
 
   if (deps.economyService) {
