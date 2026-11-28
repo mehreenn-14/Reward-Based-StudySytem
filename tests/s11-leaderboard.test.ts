@@ -269,31 +269,46 @@ describe('S11 live leaderboard (FR-007, NFR-004, AC-007, ADR-004)', () => {
     expect(rows.filter((row) => row.displayName === students[0]!.displayName)).toHaveLength(1);
   });
 
-  it('returns the viewer’s true rank across all eligible Students', async () => {
+  it('returns the viewer’s true rank across all eligible Students (position 40)', async () => {
     const students: Student[] = [];
-    for (let index = 0; index < 15; index += 1) {
-      students.push(await createStudent(`Student ${index}`, 200 - index * 10));
+    for (let index = 0; index < 40; index += 1) {
+      students.push(await createStudent(`Student ${String(index).padStart(2, '0')}`, 500 - index * 10));
     }
 
-    const viewer = students[14]!;
+    const viewer = students[39]!;
     const ownRow = (await createEconomy().getLeaderboard([viewer.userId]))[viewer.userId]!.at(-1)!;
-    expect(ownRow).toMatchObject({ rank: 15, displayName: viewer.displayName, totalPoints: 60 });
+    expect(ownRow).toMatchObject({ rank: 40, displayName: viewer.displayName, totalPoints: 110 });
   });
 
-  it('shares tied ranks and cuts a tie crossing row 10 by display name then user id', async () => {
-    const students: Student[] = [];
-    for (let index = 0; index < 12; index += 1) {
-      students.push(await createStudent(`Student ${String(index).padStart(2, '0')}`, 10));
+  it('shares tied ranks (1, 2, 2, 4) and cuts a tie crossing row 10 by display name then user id', async () => {
+    const first = await createStudent('Alpha', 100);
+    const secondA = await createStudent('Beta', 80);
+    const secondB = await createStudent('Gamma', 80);
+    const fourth = await createStudent('Delta', 60);
+
+    const economy = createEconomy();
+    const smallRows = (await economy.getLeaderboard([fourth.userId]))[fourth.userId]!;
+    expect(smallRows).toEqual([
+      { rank: 1, displayName: first.displayName, totalPoints: 100 },
+      { rank: 2, displayName: secondA.displayName, totalPoints: 80 },
+      { rank: 2, displayName: secondB.displayName, totalPoints: 80 },
+      { rank: 4, displayName: fourth.displayName, totalPoints: 60 },
+    ]);
+
+    const tieGroup: Student[] = [];
+    for (let index = 0; index < 9; index += 1) {
+      tieGroup.push(await createStudent(`Tie ${String(index).padStart(2, '0')}`, 10));
     }
 
-    const viewer = students[11]!;
-    const rows = (await createEconomy().getLeaderboard([viewer.userId]))[viewer.userId]!;
+    const viewer = tieGroup[8]!;
+    const rows = (await economy.getLeaderboard([viewer.userId]))[viewer.userId]!;
     expect(rows).toHaveLength(DOMAIN_CONFIG.LEADERBOARD_TOP_ROWS + 1);
-    expect(rows.slice(0, DOMAIN_CONFIG.LEADERBOARD_TOP_ROWS).map((row) => row.displayName)).toEqual(
-      students.slice(0, DOMAIN_CONFIG.LEADERBOARD_TOP_ROWS).map((student) => student.displayName),
+    expect(rows.slice(0, 4).map((row) => row.rank)).toEqual([1, 2, 2, 4]);
+    expect(rows.slice(4, DOMAIN_CONFIG.LEADERBOARD_TOP_ROWS).map((row) => row.displayName)).toEqual(
+      tieGroup.slice(0, 6).map((student) => student.displayName),
     );
-    expect(rows.every((row) => row.rank === 1)).toBe(true);
-    expect(rows.at(-1)?.displayName).toBe(viewer.displayName);
+    expect(rows.slice(4, DOMAIN_CONFIG.LEADERBOARD_TOP_ROWS).every((row) => row.rank === 5)).toBe(true);
+    expect(rows.at(-1)).toEqual({ rank: 5, displayName: viewer.displayName, totalPoints: 10 });
   });
 
   it('excludes Students without a display name and deleted Students', async () => {

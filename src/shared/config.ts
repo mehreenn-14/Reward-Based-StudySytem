@@ -68,6 +68,8 @@ export const DOMAIN_CONFIG = {
   // Timezone & scheduler (ADR-003)
   TIMEZONE_CHANGE_MIN_INTERVAL_HOURS: 24,
   SCHEDULER_TICK_SECONDS: 60,
+  ECONOMY_RESET_BATCH_SIZE: 1000,
+  ECONOMY_RESET_ALERT_DELAY_MINUTES: 60,
 } as const;
 
 export type AuthMode = 'dev' | 'supabase';

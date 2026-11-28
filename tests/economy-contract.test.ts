@@ -527,7 +527,7 @@ describe('PgEconomyService (S4: ADR-002, ADR-003, ADR-004; FR-006, BR-013, BR-01
 
   // ---- Pg-only: later-slice methods remain 501 NOT_IMPLEMENTED ----
 
-  it('leaves later-slice methods (escrow, settleEscrow, earnedPoints, resetDue) as 501 NOT_IMPLEMENTED', async () => {
+  it('leaves later-slice methods (escrow, settleEscrow, earnedPoints) as 501 NOT_IMPLEMENTED', async () => {
     const asContract: EconomyService = service;
     const ch = { challengeId: 'ch-1', senderId: UNKNOWN_USER, recipientId: UNKNOWN_USER, wager: 5 };
 
@@ -542,10 +542,6 @@ describe('PgEconomyService (S4: ADR-002, ADR-003, ADR-004; FR-006, BR-013, BR-01
     await expect(
       run((tx) => asContract.earnedPoints(tx, UNKNOWN_USER, new Date(), new Date())),
     ).rejects.toMatchObject({
-      code: 'NOT_IMPLEMENTED',
-      httpStatus: 501,
-    });
-    await expect(asContract.resetDue()).rejects.toMatchObject({
       code: 'NOT_IMPLEMENTED',
       httpStatus: 501,
     });
