@@ -34,6 +34,7 @@ export {
   type StreakResult,
 } from './study.streak.js';
 export {
+  buildStudyAwardKey,
   StudyService,
   type DayEndedNoticeDto,
   type FinalizeTimedOutResult,

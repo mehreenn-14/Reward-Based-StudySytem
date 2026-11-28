@@ -97,7 +97,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 async function jsonRequest<T>(
   url: string,
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   body?: unknown,
 ): Promise<T> {
   const init: RequestInit = {
