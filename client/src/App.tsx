@@ -887,26 +887,24 @@ function SignedInHomePage({
                 <HomeGoalsCluster onOpenGoals={() => navigateTo('goals')} />
 
                 <div className="home-cards">
-                  <div className="glass-panel dashboard-card">
+                  <div className="glass-panel dashboard-card dashboard-card--embedded">
                     <div className="dashboard-card__header">
                       <h2 className="dashboard-card__title">To-Do List</h2>
                     </div>
                     <div className="dashboard-card__body">
                       <TasksPage
-                        embedded
                         userTimezone={profile.userTimezone}
                         onTaskCompleted={refreshWallet}
                       />
                     </div>
                   </div>
 
-                  <div className="glass-panel dashboard-card">
+                  <div className="glass-panel dashboard-card dashboard-card--embedded">
                     <div className="dashboard-card__header">
                       <h2 className="dashboard-card__title">Time Tracking</h2>
                     </div>
                     <div className="dashboard-card__body">
                       <StudyPage
-                        embedded
                         userTimezone={profile.userTimezone}
                         onStudyPaid={refreshWallet}
                       />

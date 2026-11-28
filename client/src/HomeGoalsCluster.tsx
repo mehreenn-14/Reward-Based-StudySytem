@@ -47,8 +47,8 @@ export function HomeGoalsCluster({ onOpenGoals }: { onOpenGoals: () => void }) {
   return (
     <section className="home-goals" aria-labelledby="home-goals-heading">
       <div className="home-goals__header">
-        <div className="home-goals__title-pill glass-panel">
-          <h2 id="home-goals-heading" className="home-goals__heading">
+        <div className="scroll-banner">
+          <h2 id="home-goals-heading" className="scroll-banner__heading">
             Remember your goals!
           </h2>
         </div>
@@ -62,7 +62,7 @@ export function HomeGoalsCluster({ onOpenGoals }: { onOpenGoals: () => void }) {
 
       {loading ? (
         <div className="goal-ovals goal-ovals--single">
-          <div className="goal-oval glass-panel glass-panel--soft">
+          <div className="goal-oval goal-oval--compact glass-panel glass-panel--soft">
             <p className="goal-oval__text goal-oval__muted">Loading your goals...</p>
           </div>
         </div>
@@ -70,7 +70,7 @@ export function HomeGoalsCluster({ onOpenGoals }: { onOpenGoals: () => void }) {
         <div className="goal-ovals goal-ovals--single">
           <button
             type="button"
-            className="goal-oval goal-oval--empty glass-panel glass-panel--soft"
+            className="goal-oval goal-oval--empty goal-oval--compact glass-panel glass-panel--soft"
             onClick={onOpenGoals}
           >
             <span className="goal-oval__empty-text">Add your first long-term goal</span>
@@ -82,11 +82,21 @@ export function HomeGoalsCluster({ onOpenGoals }: { onOpenGoals: () => void }) {
             {topThree.map((goal, index) => (
               <article
                 key={goal.id}
-                className={`goal-oval goal-oval--pos-${index + 1} glass-panel glass-panel--soft`}
+                className={`goal-oval goal-oval--pos-${index + 1} glass-panel`}
                 tabIndex={0}
                 title={goal.text}
                 aria-label={goal.text}
               >
+                <span className="goal-oval__ornament" aria-hidden="true">
+                  <svg viewBox="0 0 36 12" width="32" height="11" fill="none">
+                    <path
+                      d="M2 9 C6 9, 8 3, 13 5 C15 6, 16 2, 18 2 C20 2, 21 6, 23 5 C28 3, 30 9, 34 9"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
                 <p className="goal-oval__text">{goal.text}</p>
               </article>
             ))}

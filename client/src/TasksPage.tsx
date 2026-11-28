@@ -119,7 +119,7 @@ function TaskRow({
           <button
             type="button"
             disabled={saving}
-            className={`btn btn--primary btn--sm${saving ? ' btn--loading' : ''}`}
+            className={`btn btn--soft btn--sm btn-complete-check${saving ? ' btn--loading' : ''}`}
             onClick={() => void handleComplete()}
           >
             {saving ? 'Working...' : 'Complete'}
