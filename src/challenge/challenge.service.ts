@@ -1,5 +1,9 @@
 import type { TransactionManager } from '../data-access/tx.js';
-import { InsufficientPoints, type EconomyService } from '../economy/index.js';
+import {
+  InsufficientPoints,
+  type ChallengeSettlementOutcome,
+  type EconomyService,
+} from '../economy/index.js';
 import type { Clock } from '../shared/clock.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
 import { ValidationError } from '../shared/errors.js';
@@ -22,6 +26,8 @@ import type { ChallengeAccountDeletion } from './index.js';
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export type ChallengeResult = 'WON' | 'LOST' | 'TIE' | null;
+
 export interface ChallengeDto {
   id: string;
   role: 'sender' | 'recipient';
@@ -31,6 +37,7 @@ export interface ChallengeDto {
   state: ChallengeState;
   displayState: ChallengeState;
   acceptedAt: string | null;
+  result: ChallengeResult;
 }
 
 export interface SendChallengeInput {
@@ -53,6 +60,16 @@ function validateUuid(raw: unknown, label: string): string {
   return raw.trim();
 }
 
+function deriveResult(record: ChallengeRecord, viewerId: string): ChallengeResult {
+  if (record.state !== 'RESOLVED') {
+    return null;
+  }
+  if (record.winnerId === null) {
+    return 'TIE';
+  }
+  return record.winnerId === viewerId ? 'WON' : 'LOST';
+}
+
 function toChallengeDto(
   record: ChallengeRecord,
   viewerId: string,
@@ -68,14 +85,14 @@ function toChallengeDto(
     state: record.state,
     displayState: deriveDisplayState(record.state, record.deadline, now),
     acceptedAt: record.acceptedAt ? record.acceptedAt.toISOString() : null,
+    result: deriveResult(record, viewerId),
   };
 }
 
 /**
- * ChallengeService (FR-010, BR-007 to BR-010, BR-018, AC-010, AC-020, ADR-001, ADR-002).
+ * ChallengeService (FR-010, BR-007 to BR-011, BR-018, AC-010, AC-020, ADR-001, ADR-002, ADR-003).
  * Owns `challenges` exclusively. Calls only `EconomyService` (never `UserService`).
  *
- * TODO(S14b): add settleDue() using RESOLVED state, winner_id, earnedPoints, and settleEscrow.
  * TODO(S15): implement cancelOpenChallengesForUser() with settleEscrow refunds on account deletion.
  */
 export class ChallengeService implements ChallengeAccountDeletion {
@@ -185,8 +202,6 @@ export class ChallengeService implements ChallengeAccountDeletion {
         throw new ChallengeExpiredError();
       }
 
-      // TODO(Economy-S14a): PgEconomyService.escrow throws 501 until Tehreem's S14a Economy side lands;
-      // InMemoryEconomyService implements escrow for testing.
       // Never pass client-supplied wager or user ids — always use the locked DB row.
       try {
         await this.economyService.escrow(tx, {
@@ -225,6 +240,88 @@ export class ChallengeService implements ChallengeAccountDeletion {
       DOMAIN_CONFIG.CHALLENGE_LIST_LIMIT,
     );
     return rows.map((row) => toChallengeDto(row, userId, now));
+  }
+
+  /**
+   * Idempotent scheduler step 1 (BR-010, BR-011, AC-010, ADR-002, ADR-003):
+   * 1. Expires due PENDING challenges (no balance change).
+   * 2. Settles each due ACCEPTED challenge in its own short transaction.
+   *    Failure on one challenge rolls back only that transaction and does not block others.
+   */
+  async settleDue(): Promise<void> {
+    const now = this.clock.now();
+
+    try {
+      await this.challengeRepository.expireDuePending(now);
+    } catch {
+      console.error('[ChallengeService] Failed to expire due pending challenges');
+    }
+
+    const dueIds = await this.challengeRepository.findDueAcceptedIds(now);
+    for (const challengeId of dueIds) {
+      try {
+        await this.txManager.run(async (tx) => {
+          // Lock the challenge row first so overlapping scheduler ticks settle at most once.
+          const row = await this.challengeRepository.findByIdForUpdate(tx, challengeId);
+          if (!row || row.state !== 'ACCEPTED' || row.deadline.getTime() > now.getTime()) {
+            return;
+          }
+          if (!row.acceptedAt) {
+            throw new Error(`Accepted challenge ${row.id} is missing accepted_at`);
+          }
+
+          // BR-011, ADR-002: earned Points over [accepted_at, deadline) via EconomyService.
+          const senderEarned = await this.economyService.earnedPoints(
+            tx,
+            row.senderId,
+            row.acceptedAt,
+            row.deadline,
+          );
+          const recipientEarned = await this.economyService.earnedPoints(
+            tx,
+            row.recipientId,
+            row.acceptedAt,
+            row.deadline,
+          );
+
+          let outcome: ChallengeSettlementOutcome;
+          let winnerId: string | null;
+          if (senderEarned > recipientEarned) {
+            outcome = { type: 'WINNER', winnerId: row.senderId };
+            winnerId = row.senderId;
+          } else if (recipientEarned > senderEarned) {
+            outcome = { type: 'WINNER', winnerId: row.recipientId };
+            winnerId = row.recipientId;
+          } else {
+            outcome = { type: 'TIE' };
+            winnerId = null;
+          }
+
+          await this.economyService.settleEscrow(
+            tx,
+            {
+              challengeId: row.id,
+              senderId: row.senderId,
+              recipientId: row.recipientId,
+              wager: row.wager,
+            },
+            outcome,
+          );
+
+          const updated = await this.challengeRepository.markResolvedIfAccepted(
+            tx,
+            row.id,
+            winnerId,
+          );
+          if (!updated) {
+            throw new ChallengeStateInvalidError('Challenge could not be resolved');
+          }
+        });
+      } catch {
+        // One challenge failing must never block settling the remaining due challenges.
+        console.error(`[ChallengeService] Failed to settle challenge ${challengeId}`);
+      }
+    }
   }
 
   async cancelOpenChallengesForUser(_tx: Tx, _userId: string): Promise<void> {
