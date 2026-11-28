@@ -20,21 +20,6 @@ function errorMessageOf(err: unknown): string {
   return 'Something went wrong';
 }
 
-const fieldStyle = {
-  display: 'block',
-  marginBottom: '0.75rem',
-} as const;
-
-const textareaStyle = {
-  display: 'block',
-  width: '100%',
-  padding: '0.4rem',
-  marginTop: '0.25rem',
-  boxSizing: 'border-box',
-  fontFamily: 'inherit',
-  resize: 'vertical',
-} as const;
-
 function GoalRow({
   goal,
   onSave,
@@ -80,17 +65,10 @@ function GoalRow({
   }
 
   return (
-    <li
-      style={{
-        border: '1px solid #d1d5db',
-        padding: '0.75rem',
-        marginBottom: '0.75rem',
-        listStyle: 'none',
-      }}
-    >
+    <li className="item-row">
       {editing ? (
-        <form onSubmit={(e) => void handleSave(e)}>
-          <label style={fieldStyle}>
+        <form className="inline-edit-form" onSubmit={(e) => void handleSave(e)}>
+          <label className="field">
             Goal (1–{GOAL_TEXT_MAX_LENGTH} characters)
             <textarea
               required
@@ -99,41 +77,46 @@ function GoalRow({
               value={text}
               onChange={(e) => setText(e.target.value)}
               disabled={busy}
-              style={textareaStyle}
+              className="textarea"
             />
           </label>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button type="submit" disabled={busy}>
+          <div className="row-actions">
+            <button
+              type="submit"
+              disabled={busy}
+              className={`btn btn--primary btn--sm${busy ? ' btn--loading' : ''}`}
+            >
               {busy ? 'Saving...' : 'Save'}
             </button>
-            <button type="button" disabled={busy} onClick={handleCancelEdit}>
+            <button
+              type="button"
+              disabled={busy}
+              className="btn btn--soft btn--sm"
+              onClick={handleCancelEdit}
+            >
               Cancel
             </button>
           </div>
         </form>
       ) : (
         <>
-          <p style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-            {goal.text}
-          </p>
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.5rem',
-              marginTop: '0.5rem',
-              alignItems: 'center',
-            }}
-          >
+          <p className="goal-row__text">{goal.text}</p>
+          <div className="row-actions">
             {confirmingDelete ? (
               <>
-                <span>Delete this goal?</span>
-                <button type="button" disabled={busy} onClick={() => void handleConfirmDelete()}>
+                <span className="row-confirm-text">Delete this goal?</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={`btn btn--danger btn--sm${busy ? ' btn--loading' : ''}`}
+                  onClick={() => void handleConfirmDelete()}
+                >
                   {busy ? 'Deleting...' : 'Confirm delete'}
                 </button>
                 <button
                   type="button"
                   disabled={busy}
+                  className="btn btn--soft btn--sm"
                   onClick={() => setConfirmingDelete(false)}
                 >
                   Cancel
@@ -144,6 +127,7 @@ function GoalRow({
                 <button
                   type="button"
                   disabled={busy}
+                  className="btn btn--secondary btn--sm"
                   onClick={() => {
                     setConfirmingDelete(false);
                     setEditing(true);
@@ -154,6 +138,7 @@ function GoalRow({
                 <button
                   type="button"
                   disabled={busy}
+                  className="btn btn--danger btn--sm"
                   onClick={() => setConfirmingDelete(true)}
                 >
                   Delete
@@ -238,15 +223,21 @@ export function GoalsPage() {
   }
 
   return (
-    <section>
-      <h2>Long-Term Goals</h2>
-      <p style={{ fontSize: '0.9rem', color: '#4b5563', marginTop: 0 }}>
+    <section className="glass-panel page-panel">
+      <div className="page-panel__header">
+        <h2>Long-Term Goals</h2>
+      </div>
+      <p className="page-panel__intro">
         Write motivational objectives to keep in mind. Long-Term Goals earn no Points or Coins.
       </p>
-      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
+      {error && (
+        <p role="alert" className="feedback feedback--error">
+          {error}
+        </p>
+      )}
 
-      <form onSubmit={(e) => void handleCreate(e)} style={{ marginBottom: '1.5rem' }}>
-        <label style={fieldStyle}>
+      <form className="create-form" onSubmit={(e) => void handleCreate(e)}>
+        <label className="field">
           New goal (1–{GOAL_TEXT_MAX_LENGTH} characters)
           <textarea
             required
@@ -255,20 +246,24 @@ export function GoalsPage() {
             placeholder="e.g., I will get an A+ this semester"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            style={textareaStyle}
+            className="textarea"
           />
         </label>
-        <button type="submit" disabled={submitting}>
+        <button
+          type="submit"
+          disabled={submitting}
+          className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+        >
           {submitting ? 'Saving...' : 'Add Goal'}
         </button>
       </form>
 
       {loading ? (
-        <p>Loading goals...</p>
+        <p className="state-box">Loading goals...</p>
       ) : goals.length === 0 ? (
-        <p>No long-term goals yet.</p>
+        <p className="state-box">No long-term goals yet.</p>
       ) : (
-        <ul style={{ padding: 0 }}>
+        <ul className="item-list">
           {goals.map((goal) => (
             <GoalRow
               key={goal.id}

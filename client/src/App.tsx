@@ -103,27 +103,6 @@ function errorMessageOf(err: unknown): string {
   return 'Something went wrong';
 }
 
-const pageStyle = {
-  fontFamily: 'system-ui, sans-serif',
-  maxWidth: 460,
-  margin: '3rem auto',
-  padding: '0 1rem',
-  lineHeight: 1.5,
-} as const;
-
-const fieldStyle = {
-  display: 'block',
-  marginBottom: '0.75rem',
-} as const;
-
-const inputStyle = {
-  display: 'block',
-  width: '100%',
-  padding: '0.4rem',
-  marginTop: '0.25rem',
-  boxSizing: 'border-box',
-} as const;
-
 function ResetPasswordPage({ onDone }: { onDone: () => void }) {
   const [params] = useState<RecoveryLinkParams>(() => extractRecoveryParams());
   const [newPassword, setNewPassword] = useState('');
@@ -154,48 +133,62 @@ function ResetPasswordPage({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main style={pageStyle}>
-      <h1>Study Platform</h1>
-      <h2>Reset Password</h2>
+    <main className="auth-shell">
+      <div className="glass-panel auth-card">
+        <h1 className="auth-card__brand">Quill Quest</h1>
+        <h2 className="auth-card__subtitle">Reset Password</h2>
 
-      {updated ? (
-        <div>
-          <p>Your password has been updated. You can now sign in with your new password.</p>
-          <button type="button" onClick={onDone}>
-            Back to Sign In
-          </button>
-        </div>
-      ) : !hasToken ? (
-        <div>
-          <p style={{ color: '#b91c1c' }}>
-            {error ?? 'Missing or invalid password recovery link. Please request a new one.'}
-          </p>
-          <button type="button" onClick={onDone}>
-            Back to Sign In
-          </button>
-        </div>
-      ) : (
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-          <label style={fieldStyle}>
-            New password
-            <input
-              type="password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              style={inputStyle}
-              autoComplete="new-password"
-            />
-          </label>
-          <button type="submit" disabled={submitting}>
-            {submitting ? 'Updating...' : 'Update password'}
-          </button>{' '}
-          <button type="button" onClick={onDone}>
-            Cancel
-          </button>
-        </form>
-      )}
+        {updated ? (
+          <div>
+            <p className="feedback feedback--success">
+              Your password has been updated. You can now sign in with your new password.
+            </p>
+            <button type="button" className="btn btn--primary" onClick={onDone}>
+              Back to Sign In
+            </button>
+          </div>
+        ) : !hasToken ? (
+          <div>
+            <p role="alert" className="feedback feedback--error">
+              {error ?? 'Missing or invalid password recovery link. Please request a new one.'}
+            </p>
+            <button type="button" className="btn btn--primary" onClick={onDone}>
+              Back to Sign In
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={(e) => void handleSubmit(e)}>
+            {error && (
+              <p role="alert" className="feedback feedback--error">
+                {error}
+              </p>
+            )}
+            <label className="field">
+              New password
+              <input
+                type="password"
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="input"
+                autoComplete="new-password"
+              />
+            </label>
+            <div className="auth-card__actions">
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+              >
+                {submitting ? 'Updating...' : 'Update password'}
+              </button>
+              <button type="button" className="btn btn--soft" onClick={onDone}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
     </main>
   );
 }
@@ -276,120 +269,180 @@ function UnauthenticatedPages({
   }
 
   return (
-    <main style={pageStyle}>
-      <h1>Study Platform</h1>
+    <main className="auth-shell">
+      <div className="glass-panel auth-card">
+        <h1 className="auth-card__brand">Quill Quest</h1>
 
-      {view === 'sign-in' && (
-        <section>
-          <h2>Sign In</h2>
-          {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-          {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
-          <form onSubmit={(e) => void handleSignIn(e)}>
-            <label style={fieldStyle}>
-              Email
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={inputStyle}
-                autoComplete="email"
-              />
-            </label>
-            <label style={fieldStyle}>
-              Password
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={inputStyle}
-                autoComplete="current-password"
-              />
-            </label>
-            <button type="submit" disabled={submitting}>
-              {submitting ? 'Signing in...' : 'Sign In'}
-            </button>
-          </form>
-          <p>
-            <button type="button" onClick={() => switchView('sign-up')}>
-              Create an account
-            </button>{' '}
-            <button type="button" onClick={() => switchView('forgot-password')}>
-              Forgot password?
-            </button>
-          </p>
-        </section>
-      )}
+        {view === 'sign-in' && (
+          <section>
+            <h2 className="auth-card__subtitle">Sign In</h2>
+            {error && (
+              <p role="alert" className="feedback feedback--error">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className="feedback feedback--success">
+                {notice}
+              </p>
+            )}
+            <form onSubmit={(e) => void handleSignIn(e)}>
+              <label className="field">
+                Email
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="input"
+                  autoComplete="email"
+                />
+              </label>
+              <label className="field">
+                Password
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="input"
+                  autoComplete="current-password"
+                />
+              </label>
+              <div className="auth-card__actions">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+                >
+                  {submitting ? 'Signing in...' : 'Sign In'}
+                </button>
+              </div>
+            </form>
+            <div className="auth-card__links">
+              <button
+                type="button"
+                className="btn btn--link"
+                onClick={() => switchView('sign-up')}
+              >
+                Create an account
+              </button>
+              <button
+                type="button"
+                className="btn btn--link"
+                onClick={() => switchView('forgot-password')}
+              >
+                Forgot password?
+              </button>
+            </div>
+          </section>
+        )}
 
-      {view === 'sign-up' && (
-        <section>
-          <h2>Sign Up</h2>
-          {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-          {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
-          <form onSubmit={(e) => void handleSignUp(e)}>
-            <label style={fieldStyle}>
-              Email
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={inputStyle}
-                autoComplete="email"
-              />
-            </label>
-            <label style={fieldStyle}>
-              Password
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={inputStyle}
-                autoComplete="new-password"
-              />
-            </label>
-            <button type="submit" disabled={submitting}>
-              {submitting ? 'Creating account...' : 'Sign Up'}
-            </button>
-          </form>
-          <p>
-            <button type="button" onClick={() => switchView('sign-in')}>
-              Already have an account? Sign In
-            </button>
-          </p>
-        </section>
-      )}
+        {view === 'sign-up' && (
+          <section>
+            <h2 className="auth-card__subtitle">Sign Up</h2>
+            {error && (
+              <p role="alert" className="feedback feedback--error">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className="feedback feedback--success">
+                {notice}
+              </p>
+            )}
+            <form onSubmit={(e) => void handleSignUp(e)}>
+              <label className="field">
+                Email
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="input"
+                  autoComplete="email"
+                />
+              </label>
+              <label className="field">
+                Password
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="input"
+                  autoComplete="new-password"
+                />
+              </label>
+              <div className="auth-card__actions">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+                >
+                  {submitting ? 'Creating account...' : 'Sign Up'}
+                </button>
+              </div>
+            </form>
+            <div className="auth-card__links">
+              <button
+                type="button"
+                className="btn btn--link"
+                onClick={() => switchView('sign-in')}
+              >
+                Already have an account? Sign In
+              </button>
+            </div>
+          </section>
+        )}
 
-      {view === 'forgot-password' && (
-        <section>
-          <h2>Forgot Password</h2>
-          {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-          {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
-          <form onSubmit={(e) => void handleRecover(e)}>
-            <label style={fieldStyle}>
-              Email
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={inputStyle}
-                autoComplete="email"
-              />
-            </label>
-            <button type="submit" disabled={submitting}>
-              {submitting ? 'Sending...' : 'Send recovery link'}
-            </button>
-          </form>
-          <p>
-            <button type="button" onClick={() => switchView('sign-in')}>
-              Back to Sign In
-            </button>
-          </p>
-        </section>
-      )}
+        {view === 'forgot-password' && (
+          <section>
+            <h2 className="auth-card__subtitle">Forgot Password</h2>
+            {error && (
+              <p role="alert" className="feedback feedback--error">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className="feedback feedback--success">
+                {notice}
+              </p>
+            )}
+            <form onSubmit={(e) => void handleRecover(e)}>
+              <label className="field">
+                Email
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="input"
+                  autoComplete="email"
+                />
+              </label>
+              <div className="auth-card__actions">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+                >
+                  {submitting ? 'Sending...' : 'Send recovery link'}
+                </button>
+              </div>
+            </form>
+            <div className="auth-card__links">
+              <button
+                type="button"
+                className="btn btn--link"
+                onClick={() => switchView('sign-in')}
+              >
+                Back to Sign In
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
     </main>
   );
 }
@@ -425,43 +478,58 @@ function ProfileSetupPage({
   }
 
   return (
-    <main style={pageStyle}>
-      <h1>Study Platform</h1>
-      <h2>Profile Setup</h2>
-      <p>Signed in as {profile.email}. Choose your display name and confirm your timezone.</p>
-      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-      <form onSubmit={(e) => void handleSubmit(e)}>
-        <label style={fieldStyle}>
-          Display name (3–20 characters)
-          <input
-            type="text"
-            required
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            style={inputStyle}
-          />
-        </label>
-        <label style={fieldStyle}>
-          Timezone
-          <select
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            style={inputStyle}
-          >
-            {timezones.map((tz) => (
-              <option key={tz} value={tz}>
-                {tz}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Saving...' : 'Complete setup'}
-        </button>{' '}
-        <button type="button" onClick={() => void onSignOut()}>
-          Sign Out
-        </button>
-      </form>
+    <main className="auth-shell">
+      <div className="glass-panel auth-card">
+        <h1 className="auth-card__brand">Quill Quest</h1>
+        <h2 className="auth-card__subtitle">Profile Setup</h2>
+        <p className="page-panel__intro">
+          Signed in as <strong>{profile.email}</strong>. Choose your display name and confirm your
+          timezone.
+        </p>
+        {error && (
+          <p role="alert" className="feedback feedback--error">
+            {error}
+          </p>
+        )}
+        <form onSubmit={(e) => void handleSubmit(e)}>
+          <label className="field">
+            Display name (3–20 characters)
+            <input
+              type="text"
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              className="input"
+            />
+          </label>
+          <label className="field">
+            Timezone
+            <select
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              className="select"
+            >
+              {timezones.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="auth-card__actions">
+            <button
+              type="submit"
+              disabled={submitting}
+              className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+            >
+              {submitting ? 'Saving...' : 'Complete setup'}
+            </button>
+            <button type="button" className="btn btn--soft" onClick={() => void onSignOut()}>
+              Log out
+            </button>
+          </div>
+        </form>
+      </div>
     </main>
   );
 }
@@ -806,6 +874,7 @@ function SignedInHomePage({
                     </div>
                     <div className="dashboard-card__body">
                       <TasksPage
+                        embedded
                         userTimezone={profile.userTimezone}
                         onTaskCompleted={refreshWallet}
                       />
@@ -818,6 +887,7 @@ function SignedInHomePage({
                     </div>
                     <div className="dashboard-card__body">
                       <StudyPage
+                        embedded
                         userTimezone={profile.userTimezone}
                         onStudyPaid={refreshWallet}
                       />
@@ -838,35 +908,49 @@ function SignedInHomePage({
       ) : view === 'reminders' ? (
         <RemindersPage userTimezone={profile.userTimezone} userEmail={profile.email} />
       ) : (
-        <>
-          <section>
-            <h2>Profile</h2>
-            <p>
-              Display name: <strong>{profile.displayName}</strong>
-            </p>
-            <p>
-              Email: <strong>{profile.email}</strong>
-            </p>
-            <p>
-              Current timezone: <strong>{profile.userTimezone}</strong>
-            </p>
-            {profile.timezoneChangedAt && (
-              <p>Last timezone change (UTC): {profile.timezoneChangedAt}</p>
-            )}
+        <div className="profile-stack">
+          <section className="glass-panel">
+            <div className="page-panel__header">
+              <h2>Profile</h2>
+            </div>
+            <div className="profile-details">
+              <p>
+                Display name: <strong>{profile.displayName}</strong>
+              </p>
+              <p>
+                Email: <strong>{profile.email}</strong>
+              </p>
+              <p>
+                Current timezone: <strong>{profile.userTimezone}</strong>
+              </p>
+              {profile.timezoneChangedAt && (
+                <p>Last timezone change (UTC): {profile.timezoneChangedAt}</p>
+              )}
+            </div>
           </section>
 
-          <section>
+          <section className="glass-panel">
             <h3>Change Timezone</h3>
-            <p>Timezone can be changed at most once every 24 hours.</p>
-            {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-            {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
+            <p className="page-panel__intro">
+              Timezone can be changed at most once every 24 hours.
+            </p>
+            {error && (
+              <p role="alert" className="feedback feedback--error">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className="feedback feedback--success">
+                {notice}
+              </p>
+            )}
             <form onSubmit={(e) => void handleTimezoneChange(e)}>
-              <label style={fieldStyle}>
+              <label className="field">
                 New timezone
                 <select
                   value={timezone}
                   onChange={(e) => setTimezone(e.target.value)}
-                  style={inputStyle}
+                  className="select"
                 >
                   {timezones.map((tz) => (
                     <option key={tz} value={tz}>
@@ -875,111 +959,96 @@ function SignedInHomePage({
                   ))}
                 </select>
               </label>
-              <button type="submit" disabled={submitting}>
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+              >
                 {submitting ? 'Updating...' : 'Update timezone'}
               </button>
             </form>
           </section>
 
-          <section
-            style={{
-              marginTop: '2rem',
-              padding: '1rem',
-              border: '1px solid #fecaca',
-              background: '#fef2f2',
-              borderRadius: '4px',
-            }}
-          >
-            <h3 style={{ marginTop: 0, color: '#991b1b' }}>Delete my account</h3>
+          <section className="glass-panel danger-zone">
+            <h3 className="danger-zone__title">Delete my account</h3>
             <p>
               Permanently delete your account and remove your personal data. This action cannot be
               undone.
             </p>
             {deletionState.error && (
-              <p role="alert" style={{ color: '#b91c1c' }}>
+              <p role="alert" className="feedback feedback--error">
                 {deletionState.error}
               </p>
             )}
-            {!deletionState.confirming ? (
-              <button
-                type="button"
-                onClick={() => setDeletionState(deletionFlowRef.current.openConfirmation())}
-                style={{
-                  background: '#b91c1c',
-                  color: '#ffffff',
-                  border: '1px solid #991b1b',
-                  padding: '0.45rem 0.85rem',
-                  cursor: 'pointer',
-                }}
-              >
-                Delete my account
-              </button>
-            ) : (
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => setDeletionState(deletionFlowRef.current.openConfirmation())}
+            >
+              Delete my account
+            </button>
+
+            {deletionState.confirming && (
               <div
+                className="modal-backdrop"
                 role="dialog"
+                aria-modal="true"
                 aria-label="Confirm account deletion"
-                style={{
-                  marginTop: '0.75rem',
-                  padding: '0.75rem',
-                  background: '#ffffff',
-                  border: '1px solid #f87171',
-                  borderRadius: '4px',
-                }}
               >
-                <p style={{ marginTop: 0, fontWeight: 600, color: '#991b1b' }}>
-                  Are you sure? This action cannot be undone.
-                </p>
-                <p style={{ marginBottom: '0.4rem' }}>
-                  Deleting your account will permanently remove:
-                </p>
-                <ul style={{ marginTop: 0, paddingLeft: '1.25rem' }}>
-                  <li>Your email address and display name (your profile will be anonymised)</li>
-                  <li>All Tasks</li>
-                  <li>All Study sessions, study segments, and study records</li>
-                  <li>All Long-Term Goals and Reward Store items</li>
-                  <li>All Reminder schedules and queued reminders</li>
-                  <li>
-                    Open Challenges will be cancelled and staked Points wagers will be returned
-                  </li>
-                  <li>Your login account (you will no longer be able to sign in)</li>
-                </ul>
-                <p style={{ fontSize: '0.9rem', color: '#4b5563' }}>
-                  Anonymised Points and Coins ledger records remain without personal data for
-                  balance integrity.
-                </p>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button
-                    type="button"
-                    disabled={deletionState.inFlight}
-                    onClick={() => {
-                      void deletionFlowRef.current.confirmDelete(
-                        deleteAccount,
-                        onAccountDeleted,
-                        setDeletionState,
-                      );
-                    }}
-                    style={{
-                      background: '#b91c1c',
-                      color: '#ffffff',
-                      border: '1px solid #991b1b',
-                      padding: '0.45rem 0.85rem',
-                      cursor: deletionState.inFlight ? 'not-allowed' : 'pointer',
-                    }}
-                  >
-                    {deletionState.inFlight ? 'Deleting...' : 'Confirm delete'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={deletionState.inFlight}
-                    onClick={() => setDeletionState(deletionFlowRef.current.cancelConfirmation())}
-                  >
-                    Cancel
-                  </button>
+                <div className="modal-panel">
+                  <div className="modal-panel__header">
+                    <h3>Confirm account deletion</h3>
+                  </div>
+                  <div className="modal-panel__body">
+                    <p className="feedback feedback--error">
+                      Are you sure? This action cannot be undone.
+                    </p>
+                    <p>Deleting your account will permanently remove:</p>
+                    <ul className="danger-list">
+                      <li>Your email address and display name (your profile will be anonymised)</li>
+                      <li>All Tasks</li>
+                      <li>All Study sessions, study segments, and study records</li>
+                      <li>All Long-Term Goals and Reward Store items</li>
+                      <li>All Reminder schedules and queued reminders</li>
+                      <li>
+                        Open Challenges will be cancelled and staked Points wagers will be returned
+                      </li>
+                      <li>Your login account (you will no longer be able to sign in)</li>
+                    </ul>
+                    <p className="danger-note">
+                      Anonymised Points and Coins ledger records remain without personal data for
+                      balance integrity.
+                    </p>
+                    <div className="modal-panel__actions">
+                      <button
+                        type="button"
+                        disabled={deletionState.inFlight}
+                        className={`btn btn--danger${deletionState.inFlight ? ' btn--loading' : ''}`}
+                        onClick={() => {
+                          void deletionFlowRef.current.confirmDelete(
+                            deleteAccount,
+                            onAccountDeleted,
+                            setDeletionState,
+                          );
+                        }}
+                      >
+                        {deletionState.inFlight ? 'Deleting...' : 'Confirm delete'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletionState.inFlight}
+                        className="btn btn--soft"
+                        onClick={() => setDeletionState(deletionFlowRef.current.cancelConfirmation())}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
           </section>
-        </>
+        </div>
       )}
           </main>
         </div>
@@ -1047,9 +1116,11 @@ export function App() {
 
   if (loading) {
     return (
-      <main style={pageStyle}>
-        <h1>Study Platform</h1>
-        <p>Loading...</p>
+      <main className="auth-shell">
+        <div className="glass-panel auth-card">
+          <h1 className="auth-card__brand">Quill Quest</h1>
+          <p className="state-box">Loading...</p>
+        </div>
       </main>
     );
   }

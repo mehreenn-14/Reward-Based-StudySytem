@@ -44,47 +44,6 @@ function errorMessageOf(err: unknown): string {
   return 'Connection lost or request failed. Please try again.';
 }
 
-const cardStyle = {
-  border: '1px solid #d1d5db',
-  borderRadius: '0.5rem',
-  padding: '1rem',
-  marginBottom: '1rem',
-  backgroundColor: '#ffffff',
-  color: '#111827',
-} as const;
-
-const primaryButtonStyle = {
-  padding: '0.55rem 1rem',
-  fontSize: '1rem',
-  fontWeight: 600,
-  cursor: 'pointer',
-  backgroundColor: '#1d4ed8',
-  color: '#ffffff',
-  border: '1px solid #1e40af',
-  borderRadius: '0.375rem',
-} as const;
-
-const secondaryButtonStyle = {
-  padding: '0.55rem 1rem',
-  fontSize: '1rem',
-  cursor: 'pointer',
-  backgroundColor: '#f3f4f6',
-  color: '#111827',
-  border: '1px solid #9ca3af',
-  borderRadius: '0.375rem',
-} as const;
-
-const badgeStyle = (bg: string, fg: string) =>
-  ({
-    display: 'inline-block',
-    padding: '0.2rem 0.6rem',
-    borderRadius: '9999px',
-    fontSize: '0.85rem',
-    fontWeight: 600,
-    backgroundColor: bg,
-    color: fg,
-  }) as const;
-
 function summarizeStudyPayments(
   payments?: readonly StudyPaymentSummaryItem[],
 ): { coins: number; points: number } | null {
@@ -114,9 +73,11 @@ function formatEarnedMessage(earned: { coins: number; points: number }): string 
 export function StudyPage({
   userTimezone,
   onStudyPaid,
+  embedded = false,
 }: {
   userTimezone: string;
   onStudyPaid?: () => void | Promise<void>;
+  embedded?: boolean;
 }) {
   const [stateData, setStateData] = useState<StudyStateData | null>(null);
   const [syncedAtMs, setSyncedAtMs] = useState<number>(() => Date.now());
@@ -387,147 +348,109 @@ export function StudyPage({
 
   if (loading) {
     return (
-      <section>
-        <h2>Study Timer</h2>
-        <p>Loading study session...</p>
+      <section className={embedded ? 'study-embedded' : 'glass-panel page-panel'}>
+        {!embedded && (
+          <div className="page-panel__header">
+            <h2>Study Timer</h2>
+          </div>
+        )}
+        <p className="state-box">Loading study session...</p>
       </section>
     );
   }
 
   return (
-    <section aria-labelledby="study-heading">
-      <h2 id="study-heading">Study Timer</h2>
+    <section
+      className={embedded ? 'study-embedded' : 'glass-panel page-panel'}
+      aria-labelledby={embedded ? undefined : 'study-heading'}
+    >
+      {!embedded && (
+        <div className="page-panel__header">
+          <h2 id="study-heading">Study Timer</h2>
+        </div>
+      )}
 
       {/* Polite status announcements for state changes; ticking time is NOT aria-live */}
-      <div
-        aria-live="polite"
-        style={{
-          position: 'absolute',
-          width: 1,
-          height: 1,
-          overflow: 'hidden',
-          clip: 'rect(0 0 0 0)',
-          whiteSpace: 'nowrap',
-        }}
-      >
+      <div aria-live="polite" className="sr-only">
         {announcement}
       </div>
 
       {interruptedNotice && (
-        <div
-          role="status"
-          style={{
-            ...cardStyle,
-            backgroundColor: '#fffbeb',
-            borderColor: '#f59e0b',
-            color: '#78350f',
-          }}
-        >
+        <div role="status" className="feedback feedback--warning">
           Your last session was interrupted. Time up to{' '}
           <strong>{formatLocalTime(interruptedNotice.endedAt, userTimezone)}</strong> was counted.
         </div>
       )}
 
       {earnedMessage && (
-        <div
-          role="status"
-          style={{
-            ...cardStyle,
-            backgroundColor: '#f0fdf4',
-            borderColor: '#22c55e',
-            color: '#166534',
-          }}
-        >
+        <div role="status" className="feedback feedback--success">
           {earnedMessage}
         </div>
       )}
 
       {dayEndedMessage && (
-        <div
-          role="status"
-          style={{
-            ...cardStyle,
-            backgroundColor: '#eff6ff',
-            borderColor: '#60a5fa',
-            color: '#1e3a8a',
-          }}
-        >
+        <div role="status" className="feedback feedback--info">
           {dayEndedMessage}
         </div>
       )}
 
       {error && (
-        <div
-          role="alert"
-          style={{
-            ...cardStyle,
-            backgroundColor: '#fef2f2',
-            borderColor: '#ef4444',
-            color: '#991b1b',
-          }}
-        >
+        <div role="alert" className="feedback feedback--error">
           {error}
         </div>
       )}
 
       {!activeSession ? (
-        <div style={cardStyle}>
-          <p style={{ marginTop: 0 }}>
+        <div className="study-card">
+          <p className="study-card__copy">
             Start a study session to track your time. You can pause and resume within the same local
             day ({userTimezone}).
           </p>
-          <p>
+          <p className="study-card__total">
             Today&apos;s study total ({stateData?.localDate ?? ''}):{' '}
             <strong>{stateData?.todayMinutes ?? 0} min</strong>
           </p>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => void runAction(startStudySession, 'Study session started.')}
-            style={primaryButtonStyle}
-          >
-            {submitting ? 'Starting...' : 'Start studying'}
-          </button>
+          <div className="study-card__actions">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void runAction(startStudySession, 'Study session started.')}
+              className={`btn btn--primary btn--lg${submitting ? ' btn--loading' : ''}`}
+            >
+              {submitting ? 'Starting...' : 'Start Studying!'}
+            </button>
+          </div>
         </div>
       ) : activeSession.state === 'ACTIVE' ? (
-        <div style={cardStyle}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={badgeStyle('#dcfce7', '#166534')}>Studying</span>
-            <span style={{ fontSize: '0.9rem', color: '#4b5563' }}>{activeSession.localDate}</span>
+        <div className="study-card">
+          <div className="study-card__top">
+            <span className="status-badge status-badge--studying">Studying</span>
+            <span className="study-card__date">{activeSession.localDate}</span>
           </div>
 
-          <div
-            data-testid="study-elapsed"
-            style={{
-              fontSize: '2.5rem',
-              fontWeight: 700,
-              fontVariantNumeric: 'tabular-nums',
-              margin: '1rem 0',
-              letterSpacing: '0.03em',
-            }}
-          >
+          <div data-testid="study-elapsed" className="study-timer__display">
             {formatDurationHms(displayedElapsedSeconds)}
           </div>
 
-          <p style={{ margin: '0 0 1rem' }}>
+          <p className="study-card__total">
             Today&apos;s completed total ({stateData?.localDate ?? activeSession.localDate}):{' '}
             <strong>{stateData?.todayMinutes ?? 0} min</strong>
           </p>
 
           {heartbeatWarning && (
-            <p role="status" style={{ color: '#92400e', fontSize: '0.9rem' }}>
+            <p role="status" className="feedback feedback--warning">
               {heartbeatWarning}
             </p>
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div className="study-card__actions">
             <button
               type="button"
               disabled={submitting}
               onClick={() =>
                 void runAction(pauseStudySession, 'Study session paused.', { refreshWallet: true })
               }
-              style={secondaryButtonStyle}
+              className={`btn btn--secondary${submitting ? ' btn--loading' : ''}`}
             >
               {submitting ? 'Working...' : 'Pause'}
             </button>
@@ -537,44 +460,37 @@ export function StudyPage({
               onClick={() =>
                 void runAction(stopStudySession, 'Study session stopped.', { refreshWallet: true })
               }
-              style={primaryButtonStyle}
+              className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
             >
               {submitting ? 'Working...' : 'Stop'}
             </button>
           </div>
         </div>
       ) : (
-        <div style={cardStyle}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={badgeStyle('#fef3c7', '#92400e')}>Paused</span>
-            <span style={{ fontSize: '0.9rem', color: '#4b5563' }}>{activeSession.localDate}</span>
+        <div className="study-card">
+          <div className="study-card__top">
+            <span className="status-badge status-badge--paused">Paused</span>
+            <span className="study-card__date">{activeSession.localDate}</span>
           </div>
 
           <div
             data-testid="study-elapsed"
-            style={{
-              fontSize: '2.5rem',
-              fontWeight: 700,
-              fontVariantNumeric: 'tabular-nums',
-              margin: '1rem 0',
-              letterSpacing: '0.03em',
-              color: '#4b5563',
-            }}
+            className="study-timer__display study-timer__display--paused"
           >
             {formatDurationHms(displayedElapsedSeconds)}
           </div>
 
-          <p style={{ margin: '0 0 1rem' }}>
+          <p className="study-card__total">
             Today&apos;s study total ({stateData?.localDate ?? activeSession.localDate}):{' '}
             <strong>{stateData?.todayMinutes ?? 0} min</strong>
           </p>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div className="study-card__actions">
             <button
               type="button"
               disabled={submitting}
               onClick={() => void runAction(resumeStudySession, 'Study session resumed.')}
-              style={primaryButtonStyle}
+              className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
             >
               {submitting ? 'Working...' : 'Resume'}
             </button>
@@ -584,7 +500,7 @@ export function StudyPage({
               onClick={() =>
                 void runAction(stopStudySession, 'Study session stopped.', { refreshWallet: true })
               }
-              style={secondaryButtonStyle}
+              className={`btn btn--secondary${submitting ? ' btn--loading' : ''}`}
             >
               {submitting ? 'Working...' : 'Stop'}
             </button>
@@ -594,49 +510,35 @@ export function StudyPage({
 
       {confirmation && (
         <div
+          className="modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-labelledby="study-confirm-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(17, 24, 39, 0.6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem',
-            zIndex: 50,
-          }}
         >
-          <div
-            style={{
-              ...cardStyle,
-              maxWidth: '24rem',
-              width: '100%',
-              marginBottom: 0,
-            }}
-          >
-            <h3 id="study-confirm-title" style={{ marginTop: 0 }}>
-              Are you still studying?
-            </h3>
-            <p>
-              You have studied 180 continuous minutes. Confirm within{' '}
-              <strong>
-                {formatDurationHms(remainingConfirmSeconds ?? 0).slice(3)}
-              </strong>{' '}
-              or this session will stop at 180 minutes.
-            </p>
-            <button
-              ref={confirmButtonRef}
-              type="button"
-              disabled={submitting}
-              onClick={() =>
-                void runAction(confirmStudySession, 'Study session confirmed and continuing.')
-              }
-              style={primaryButtonStyle}
-            >
-              {submitting ? 'Confirming...' : "Yes, I'm still studying"}
-            </button>
+          <div className="modal-panel">
+            <div className="modal-panel__header">
+              <h3 id="study-confirm-title">Are you still studying?</h3>
+            </div>
+            <div className="modal-panel__body">
+              <p>
+                You have studied 180 continuous minutes. Confirm within{' '}
+                <strong>{formatDurationHms(remainingConfirmSeconds ?? 0).slice(3)}</strong> or this
+                session will stop at 180 minutes.
+              </p>
+              <div className="modal-panel__actions">
+                <button
+                  ref={confirmButtonRef}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() =>
+                    void runAction(confirmStudySession, 'Study session confirmed and continuing.')
+                  }
+                  className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+                >
+                  {submitting ? 'Confirming...' : "Yes, I'm still studying"}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
