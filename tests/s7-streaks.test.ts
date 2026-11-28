@@ -240,6 +240,8 @@ describe('S7 Streaks API, Validation & Database Integration (FR-005, BR-005, BR-
       settleEscrow: innerEconomy.settleEscrow.bind(innerEconomy),
       earnedPoints: innerEconomy.earnedPoints.bind(innerEconomy),
       resetDue: innerEconomy.resetDue.bind(innerEconomy),
+      getBalances: innerEconomy.getBalances.bind(innerEconomy),
+      getLeaderboard: innerEconomy.getLeaderboard.bind(innerEconomy),
     };
 
     const reminderService = new NoopReminderService();
@@ -251,7 +253,7 @@ describe('S7 Streaks API, Validation & Database Integration (FR-005, BR-005, BR-
       clock,
       appBaseUrl: 'http://localhost:5173',
     });
-    const studyService = createStudyService({ pool, clock });
+    const studyService = createStudyService({ pool, clock, economyService: spyEconomy });
     const jwtVerifier = createLocalJoseJwtVerifier({
       jwks: authGateway.getJwks(),
       issuer: authGateway.issuer,

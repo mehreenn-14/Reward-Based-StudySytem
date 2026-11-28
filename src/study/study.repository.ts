@@ -574,4 +574,15 @@ export class StudyRepository {
     }
     return map;
   }
+
+  /**
+   * Deletes all study data for a Student inside UserService's account-deletion transaction
+   * (AC-024, ADR-001, ADR-005).
+   */
+  async deleteAllByUserId(tx: Tx, userId: string): Promise<void> {
+    await tx.query(`DELETE FROM streak_settings WHERE user_id = $1`, [userId]);
+    await tx.query(`DELETE FROM study_payments WHERE user_id = $1`, [userId]);
+    await tx.query(`DELETE FROM study_segments WHERE user_id = $1`, [userId]);
+    await tx.query(`DELETE FROM study_sessions WHERE user_id = $1`, [userId]);
+  }
 }

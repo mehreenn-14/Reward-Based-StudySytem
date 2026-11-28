@@ -1,5 +1,6 @@
 import type { TransactionManager } from '../data-access/tx.js';
 import type { EconomyService } from '../economy/index.js';
+import type { ReminderService } from '../reminder/index.js';
 import type { Clock } from '../shared/clock.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
 import { ValidationError } from '../shared/errors.js';
@@ -105,7 +106,8 @@ export interface StudyServiceDependencies {
   txManager: TransactionManager;
   studyRepository: StudyRepository;
   clock: Clock;
-  economyService?: EconomyService;
+  economyService: EconomyService;
+  reminderService?: ReminderService;
 }
 
 type FinalizedReason = 'INTERRUPTED' | 'TIMED_OUT' | 'DAY_ENDED' | null;
@@ -175,13 +177,16 @@ export class StudyService {
   private readonly txManager: TransactionManager;
   private readonly studyRepository: StudyRepository;
   private readonly clock: Clock;
-  private readonly economyService: EconomyService | undefined;
+  private readonly economyService: EconomyService;
+  private readonly reminderService: ReminderService | undefined;
 
   constructor(deps: StudyServiceDependencies) {
     this.txManager = deps.txManager;
     this.studyRepository = deps.studyRepository;
     this.clock = deps.clock;
     this.economyService = deps.economyService;
+    this.reminderService = deps.reminderService;
+    void this.reminderService;
   }
 
   /**

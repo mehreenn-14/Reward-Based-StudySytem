@@ -296,7 +296,42 @@ function StreakCard({
   );
 }
 
-export function StudyPage({ userTimezone }: { userTimezone: string }) {
+function summarizeStudyPayments(
+  payments?: readonly StudyPaymentSummaryItem[],
+): { coins: number; points: number } | null {
+  if (!payments || payments.length === 0) {
+    return null;
+  }
+  let coins = 0;
+  let points = 0;
+  for (const item of payments) {
+    coins += item.coinsEarned;
+    points += item.pointsEarned;
+  }
+  if (coins === 0 && points === 0) {
+    return null;
+  }
+  return { coins, points };
+}
+
+function formatEarnedMessage(earned: { coins: number; points: number }): string {
+  const parts: string[] = [];
+  if (earned.coins > 0) {
+    parts.push(`+${earned.coins} ${earned.coins === 1 ? 'Coin' : 'Coins'}`);
+  }
+  if (earned.points > 0) {
+    parts.push(`+${earned.points} ${earned.points === 1 ? 'Point' : 'Points'}`);
+  }
+  return `Earned ${parts.join(' and ')}!`;
+}
+
+export function StudyPage({
+  userTimezone,
+  onStudyPaid,
+}: {
+  userTimezone: string;
+  onStudyPaid?: () => void | Promise<void>;
+}) {
   const [stateData, setStateData] = useState<StudyStateData | null>(null);
   const [syncedAtMs, setSyncedAtMs] = useState<number>(() => Date.now());
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -557,7 +592,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
   async function runAction(
     action: () => Promise<StudyStateData>,
     successAnnouncement: string,
-    options?: { refreshStreakAfter?: boolean },
+    options?: { refreshWallet?: boolean; refreshStreakAfter?: boolean },
   ) {
     setError(null);
     setDayEndedMessage(null);
@@ -741,6 +776,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
               disabled={submitting}
               onClick={() =>
                 void runAction(pauseStudySession, 'Study session paused.', {
+                  refreshWallet: true,
                   refreshStreakAfter: true,
                 })
               }
@@ -753,6 +789,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
               disabled={submitting}
               onClick={() =>
                 void runAction(stopStudySession, 'Study session stopped.', {
+                  refreshWallet: true,
                   refreshStreakAfter: true,
                 })
               }
@@ -802,6 +839,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
               disabled={submitting}
               onClick={() =>
                 void runAction(stopStudySession, 'Study session stopped.', {
+                  refreshWallet: true,
                   refreshStreakAfter: true,
                 })
               }
