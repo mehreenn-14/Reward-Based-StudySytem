@@ -514,6 +514,15 @@ export class PgReminderService implements ReminderService {
     );
   }
 
+  /**
+   * Removes all reminder schedules (including recipient_email copies) and queued reminders
+   * belonging to the Student inside UserService's account-deletion transaction (AC-024, ADR-001, ADR-005).
+   */
+  async deleteAllForUser(tx: Tx, userId: string): Promise<void> {
+    await this.reminderRepository.lockUserForScheduleCreate(tx, userId);
+    await this.reminderRepository.deleteAllByUserId(tx, userId);
+  }
+
   private async finalizeScheduleAfterTerminalRow(
     tx: Tx,
     row: ClaimedReminderRecord,

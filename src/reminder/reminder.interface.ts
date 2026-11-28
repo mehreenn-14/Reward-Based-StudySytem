@@ -52,8 +52,10 @@ export interface ProcessRemindersResult {
 }
 
 /**
- * Public boundary for ReminderService (FR-011, BR-020, ADR-001, ADR-003, ADR-005).
- * Owns reminder_schedules, scheduled_reminders, and system_alerts exclusively.
+ * Public boundary for ReminderService (ADR-001, ADR-003, ADR-005).
+ * Expanded in S13; S1 uses rescheduleForTimezoneChange inside the timezone-change transaction.
+ * recordAlert is used by any service (except EconomyService) to report operator alerts
+ * without writing to system_alerts directly (AGENTS.md §4).
  */
 export interface ReminderService {
   createSchedule(
@@ -70,6 +72,8 @@ export interface ReminderService {
   consumeFailureNotices(userId: string): Promise<ReminderFailureNotice[]>;
 
   rescheduleForTimezoneChange(tx: Tx, userId: string, newTimezone: string): Promise<void>;
+
+  deleteAllForUser(tx: Tx, userId: string): Promise<void>;
 
   runStartupSweep(): Promise<number>;
 

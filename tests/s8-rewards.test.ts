@@ -53,7 +53,7 @@ describe('S8 Reward Store API and Key Checks (FR-013, BR-016, AC-016, ADR-001)',
       clock,
       appBaseUrl: 'http://localhost:5173',
     });
-    const rewardService = createRewardService({ pool });
+    const rewardService = createRewardService({ pool, economyService });
     const jwtVerifier = createLocalJoseJwtVerifier({
       jwks: authGateway.getJwks(),
       issuer: authGateway.issuer,

@@ -256,4 +256,16 @@ export class SupabaseAuthGateway implements AuthGateway {
     // Revoke recovery session immediately after successful password update (AC-023)
     await adminClient.auth.admin.signOut(input.recoveryToken, 'global').catch(() => undefined);
   }
+
+  /**
+   * Deletes the user at Supabase Auth using the server-side service_role key (ADR-005, AC-024).
+   * Must only be called outside any database transaction, after the DB deletion has committed.
+   */
+  async deleteUser(authSubject: string): Promise<void> {
+    const adminClient = this.createAdminClient();
+    const { error } = await adminClient.auth.admin.deleteUser(authSubject);
+    if (error) {
+      throw new AuthProviderError('Failed to delete account at authentication provider');
+    }
+  }
 }

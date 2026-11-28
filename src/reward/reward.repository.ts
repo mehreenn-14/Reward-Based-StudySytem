@@ -91,6 +91,22 @@ export class RewardRepository {
     return result.rows.map(mapRow);
   }
 
+  async findByIdForUser(
+    tx: Tx,
+    rewardId: string,
+    userId: string,
+  ): Promise<RewardRecord | null> {
+    const result = await tx.query<RawRewardRow>(
+      `SELECT ${SELECT_COLUMNS}
+       FROM rewards
+       WHERE id = $1
+         AND user_id = $2`,
+      [rewardId, userId],
+    );
+    const row = result.rows[0];
+    return row ? mapRow(row) : null;
+  }
+
   async findByIdForUserForUpdate(
     tx: Tx,
     rewardId: string,
@@ -136,5 +152,9 @@ export class RewardRepository {
       [rewardId, userId],
     );
     return result.rows.length > 0;
+  }
+
+  async deleteAllByUserId(tx: Tx, userId: string): Promise<void> {
+    await tx.query(`DELETE FROM rewards WHERE user_id = $1`, [userId]);
   }
 }

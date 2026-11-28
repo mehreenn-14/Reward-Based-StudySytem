@@ -1,6 +1,8 @@
 import type { TransactionManager } from '../data-access/tx.js';
+import type { EconomyService } from '../economy/index.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
 import { ValidationError } from '../shared/errors.js';
+import type { Tx } from '../shared/types.js';
 import type { GoalRecord, GoalRepository } from './goal.repository.js';
 import { GoalNotFoundError, RewardNotFoundError } from './reward.errors.js';
 import type { RewardRecord, RewardRepository } from './reward.repository.js';
@@ -28,6 +30,15 @@ export interface UpdateRewardInput {
   cost?: number;
 }
 
+export interface BuyRewardResult {
+  status: 'PURCHASED';
+  requestId: string;
+}
+
+export function buildPurchaseKey(userId: string, requestId: string): string {
+  return `purchase:${userId}:${requestId}`;
+}
+
 export interface LongTermGoal {
   id: string;
   text: string;
@@ -46,6 +57,7 @@ export interface RewardServiceDependencies {
   txManager: TransactionManager;
   rewardRepository: RewardRepository;
   goalRepository: GoalRepository;
+  economyService: EconomyService;
 }
 
 const UUID_PATTERN =
@@ -110,19 +122,21 @@ function toLongTermGoal(record: GoalRecord): LongTermGoal {
 }
 
 /**
- * RewardService (FR-013, BR-016, AC-016, FR-014, AC-017, Glossary 4, ADR-001).
+ * RewardService (FR-008, FR-013, FR-014, BR-012, BR-016, AC-008, AC-016, AC-017, Glossary 4 & 16-18, ADR-001, ADR-002).
  * Owns rewards (each Student's Reward Store) and long_term_goals exclusively.
- * S8 (Reward Store CRUD) and S10 (Long-Term Goals) make no Economy calls (purchasing is S9).
+ * Calls EconomyService only for Reward purchase idempotency check (isProcessed) and Coin deduction (spendCoins).
  */
 export class RewardService {
   private readonly txManager: TransactionManager;
   private readonly rewardRepository: RewardRepository;
   private readonly goalRepository: GoalRepository;
+  private readonly economyService: EconomyService;
 
   constructor(deps: RewardServiceDependencies) {
     this.txManager = deps.txManager;
     this.rewardRepository = deps.rewardRepository;
     this.goalRepository = deps.goalRepository;
+    this.economyService = deps.economyService;
   }
 
   async createReward(userId: string, input: CreateRewardInput): Promise<Reward> {
@@ -200,6 +214,52 @@ export class RewardService {
     });
   }
 
+  /**
+   * Buys a Reward from the Student's own Reward Store (FR-008, BR-012, BR-016, AC-008, ADR-001, ADR-002 ASR 3).
+   * Orchestrates one transaction in exact ADR-002 order:
+   * 1. Check EconomyService.isProcessed(tx, purchase_key) before reading rewards (repeat-safe even after delete).
+   * 2. Read cost from the Student's own rewards row (never from client).
+   * 3. Call EconomyService.spendCoins(tx, ...) with refType 'REWARD' and refId reward.id.
+   * The Reward stays in the store and can be bought again with a new requestId.
+   */
+  async buyReward(
+    userId: string,
+    rewardId: string,
+    rawRequestId: string,
+  ): Promise<BuyRewardResult> {
+    if (typeof rawRequestId !== 'string' || !UUID_PATTERN.test(rawRequestId)) {
+      throw new ValidationError('requestId must be a valid UUID');
+    }
+    const requestId = rawRequestId.toLowerCase();
+
+    if (!UUID_PATTERN.test(rewardId)) {
+      throw new RewardNotFoundError();
+    }
+
+    const purchaseKey = buildPurchaseKey(userId, requestId);
+
+    return this.txManager.run(async (tx) => {
+      if (await this.economyService.isProcessed(tx, purchaseKey)) {
+        return { status: 'PURCHASED', requestId };
+      }
+
+      const reward = await this.rewardRepository.findByIdForUser(tx, rewardId, userId);
+      if (!reward) {
+        throw new RewardNotFoundError();
+      }
+
+      await this.economyService.spendCoins(tx, {
+        userId,
+        key: purchaseKey,
+        coins: reward.cost,
+        refType: 'REWARD',
+        refId: reward.id,
+      });
+
+      return { status: 'PURCHASED', requestId };
+    });
+  }
+
   async createGoal(userId: string, input: CreateGoalInput): Promise<LongTermGoal> {
     const text = validateGoalText(input.text);
 
@@ -256,5 +316,14 @@ export class RewardService {
         throw new GoalNotFoundError();
       }
     });
+  }
+
+  /**
+   * Removes all Reward Store items and Long-Term Goals belonging to the Student inside
+   * UserService's account-deletion transaction (AC-024, ADR-001, ADR-005).
+   */
+  async deleteAllForUser(tx: Tx, userId: string): Promise<void> {
+    await this.rewardRepository.deleteAllByUserId(tx, userId);
+    await this.goalRepository.deleteAllByUserId(tx, userId);
   }
 }

@@ -34,6 +34,11 @@ export interface RewardData {
   createdAt: string;
 }
 
+export interface BuyRewardResultData {
+  status: 'PURCHASED';
+  requestId: string;
+}
+
 export interface GoalData {
   id: string;
   text: string;
@@ -173,6 +178,10 @@ export function changeTimezone(timezone: string): Promise<ProfileData> {
   return jsonRequest('/api/profile/timezone', 'PATCH', { timezone });
 }
 
+export function deleteAccount(): Promise<{ deleted: boolean }> {
+  return jsonRequest('/api/profile', 'DELETE', {});
+}
+
 export function fetchWallet(): Promise<WalletBalancesData> {
   return jsonRequest('/api/wallet', 'GET');
 }
@@ -222,6 +231,10 @@ export function updateReward(
 
 export async function deleteReward(rewardId: string): Promise<void> {
   await jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}`, 'DELETE', {});
+}
+
+export function buyReward(rewardId: string, requestId: string): Promise<BuyRewardResultData> {
+  return jsonRequest(`/api/rewards/${encodeURIComponent(rewardId)}/buy`, 'POST', { requestId });
 }
 
 export async function fetchGoals(): Promise<GoalData[]> {
@@ -274,4 +287,79 @@ export async function consumeReminderNotices(): Promise<ReminderFailureNoticeDat
     {},
   );
   return res.notices;
+}
+
+export type StudySessionState = 'ACTIVE' | 'PAUSED' | 'STOPPED' | 'INTERRUPTED';
+
+export interface StudyConfirmationData {
+  dueAt: string;
+  deadlineAt: string;
+}
+
+export interface StudySessionData {
+  id: string;
+  state: StudySessionState;
+  startedAt: string;
+  lastHeartbeatAt: string;
+  confirmedUntil: string | null;
+  stoppedAt: string | null;
+  currentRunStartedAt: string | null;
+  localDate: string;
+  countedSeconds: number;
+  confirmation: StudyConfirmationData | null;
+}
+
+export interface StudyInterruptedNotice {
+  sessionId: string;
+  endedAt: string;
+  countedSeconds: number;
+  countedMinutes: number;
+}
+
+export interface StudyDayEndedNotice {
+  sessionId: string;
+}
+
+export interface StudyPaymentSummaryItem {
+  localDate: string;
+  coinsEarned: number;
+  pointsEarned: number;
+}
+
+export interface StudyStateData {
+  session: StudySessionData | null;
+  serverNow: string;
+  localDate: string;
+  todayMinutes: number;
+  payments?: StudyPaymentSummaryItem[];
+  interruptedNotice: StudyInterruptedNotice | null;
+  dayEndedNotice: StudyDayEndedNotice | null;
+}
+
+export function fetchCurrentStudySession(): Promise<StudyStateData> {
+  return jsonRequest('/api/study/sessions/current', 'GET');
+}
+
+export function startStudySession(): Promise<StudyStateData> {
+  return jsonRequest('/api/study/sessions', 'POST', {});
+}
+
+export function pauseStudySession(): Promise<StudyStateData> {
+  return jsonRequest('/api/study/sessions/current/pause', 'POST', {});
+}
+
+export function resumeStudySession(): Promise<StudyStateData> {
+  return jsonRequest('/api/study/sessions/current/resume', 'POST', {});
+}
+
+export function stopStudySession(): Promise<StudyStateData> {
+  return jsonRequest('/api/study/sessions/current/stop', 'POST', {});
+}
+
+export function sendStudyHeartbeat(): Promise<StudyStateData> {
+  return jsonRequest('/api/study/sessions/current/heartbeat', 'POST', {});
+}
+
+export function confirmStudySession(): Promise<StudyStateData> {
+  return jsonRequest('/api/study/sessions/current/confirm', 'POST', {});
 }

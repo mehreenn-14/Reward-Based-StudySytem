@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { PendingChallengeAccountDeletion } from './challenge/index.js';
 import { checkDatabaseHealth, createPool } from './data-access/db.js';
 import {
   PgEconomyService,
@@ -19,6 +20,7 @@ import {
 import { createRewardService } from './reward/index.js';
 import { SystemClock } from './shared/clock.js';
 import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
+import { createStudyService } from './study/index.js';
 import { createTaskService } from './task/index.js';
 import { createUserService, SupabaseAuthGateway } from './user/index.js';
 
@@ -57,7 +59,10 @@ broadcaster = new LeaderboardBroadcaster(
 
 const reminderService = createReminderService({ pool, emailService, clock });
 const taskService = createTaskService({ pool, economyService, clock });
-const rewardService = createRewardService({ pool });
+const studyService = createStudyService({ pool, clock, economyService, reminderService });
+const rewardService = createRewardService({ pool, economyService });
+// TODO(S14a): replace PendingChallengeAccountDeletion with the real ChallengeService once S14a/S14b lands.
+const challengeDeletionService = new PendingChallengeAccountDeletion();
 
 let userService;
 let jwtVerifier;
@@ -79,6 +84,13 @@ if (config.authMode === 'supabase') {
     pool,
     economyService,
     reminderService,
+    taskService,
+    studyService,
+    rewardService,
+    challengeService: challengeDeletionService,
+    onAccountDeleted: () => {
+      broadcaster?.markDirty(clock.now());
+    },
     authGateway,
     clock,
     appBaseUrl: config.appBaseUrl,
@@ -97,6 +109,7 @@ const app = createApp({
   userService,
   economyService,
   taskService,
+  studyService,
   rewardService,
   reminderService,
   jwtVerifier,

@@ -60,14 +60,16 @@ function toRewardResponse(reward: Reward) {
 }
 
 /**
- * Reward Store routes (FR-013, BR-016, AC-016, ADR-001, ADR-005):
+ * Reward Store routes (FR-008, FR-013, BR-012, BR-016, AC-008, AC-016, ADR-001, ADR-002, ADR-005):
  * POST   /api/rewards
  * GET    /api/rewards
  * PATCH  /api/rewards/:id
  * DELETE /api/rewards/:id
+ * POST   /api/rewards/:id/buy
  *
  * Protected by the S1 auth middleware and requireJsonMiddleware.
  * Passes userId from req.context into RewardService as an explicit parameter.
+ * No purchase history route exists (BR-016).
  */
 export function createRewardRouter(rewardService: RewardService): Router {
   const router = express.Router();
@@ -122,6 +124,20 @@ export function createRewardRouter(rewardService: RewardService): Router {
 
     await rewardService.deleteReward(ctx.userId, rewardId);
     res.status(204).send();
+  });
+
+  router.post('/:id/buy', async (req: Request, res: Response) => {
+    const ctx = requireContext(req);
+    const rewardId = readRewardIdParam(req);
+    const body = readBodyObject(req);
+    assertAllowedFields(body, ['requestId']);
+
+    const requestId = readRequiredString(body, 'requestId');
+    const purchased = await rewardService.buyReward(ctx.userId, rewardId, requestId);
+    res.status(200).json({
+      status: purchased.status,
+      requestId: purchased.requestId,
+    });
   });
 
   return router;

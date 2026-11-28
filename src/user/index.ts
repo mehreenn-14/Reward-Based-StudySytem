@@ -1,8 +1,12 @@
 import type { Pool } from 'pg';
+import type { ChallengeAccountDeletion } from '../challenge/index.js';
 import { createTransactionManager } from '../data-access/tx.js';
 import type { EconomyService } from '../economy/index.js';
 import type { ReminderService } from '../reminder/index.js';
+import type { RewardService } from '../reward/index.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
+import type { StudyService } from '../study/index.js';
+import type { TaskService } from '../task/index.js';
 import type { AuthGateway } from './auth-gateway.interface.js';
 import { UserRepository } from './user.repository.js';
 import { UserService } from './user.service.js';
@@ -17,6 +21,7 @@ export type {
 export {
   FakeAuthGateway,
   type FakeAuthGatewayOptions,
+  type FakeDeleteUserHook,
 } from './fake-auth.gateway.js';
 export {
   SupabaseAuthGateway,
@@ -44,6 +49,11 @@ export interface CreateUserServiceOptions {
   pool: Pool;
   economyService: EconomyService;
   reminderService: ReminderService;
+  taskService?: TaskService;
+  studyService?: StudyService;
+  rewardService?: RewardService;
+  challengeService?: ChallengeAccountDeletion;
+  onAccountDeleted?: () => void;
   authGateway: AuthGateway;
   clock?: Clock;
   appBaseUrl: string;
@@ -60,6 +70,11 @@ export function createUserService(options: CreateUserServiceOptions): UserServic
     userRepository,
     economyService: options.economyService,
     reminderService: options.reminderService,
+    taskService: options.taskService,
+    studyService: options.studyService,
+    rewardService: options.rewardService,
+    challengeService: options.challengeService,
+    onAccountDeleted: options.onAccountDeleted,
     authGateway: options.authGateway,
     clock: options.clock ?? new SystemClock(),
     appBaseUrl: options.appBaseUrl,

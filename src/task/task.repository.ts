@@ -169,4 +169,8 @@ export class TaskRepository {
     const row = result.rows[0];
     return row ? mapRow(row) : null;
   }
+
+  async deleteAllByUserId(tx: Tx, userId: string): Promise<void> {
+    await tx.query(`DELETE FROM tasks WHERE user_id = $1`, [userId]);
+  }
 }

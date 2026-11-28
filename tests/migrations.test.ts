@@ -56,6 +56,9 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(first.applied).toContain('202611261000_create_rewards.sql');
     expect(first.applied).toContain('202611261100_create_long_term_goals.sql');
     expect(first.applied).toContain('202611270000_create_reminders.sql');
+    expect(first.applied).toContain('202611270000_study_sessions_and_segments.sql');
+    expect(first.applied).toContain('202611280000_study_payments.sql');
+    expect(first.applied).toContain('202611281200_add_study_payments_day_minutes_total.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
@@ -65,6 +68,9 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(second.skipped).toContain('202611261000_create_rewards.sql');
     expect(second.skipped).toContain('202611261100_create_long_term_goals.sql');
     expect(second.skipped).toContain('202611270000_create_reminders.sql');
+    expect(second.skipped).toContain('202611270000_study_sessions_and_segments.sql');
+    expect(second.skipped).toContain('202611280000_study_payments.sql');
+    expect(second.skipped).toContain('202611281200_add_study_payments_day_minutes_total.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -80,6 +86,9 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       'rewards',
       'scheduled_reminders',
       'schema_migrations',
+      'study_payments',
+      'study_segments',
+      'study_sessions',
       'system_alerts',
       'tasks',
       'user_profiles',
@@ -268,6 +277,169 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       expect(idx.rows[0]?.indexdef).toMatch(/WHERE \(is_completed = false\)/);
     });
 
+    it('enforces study_sessions and study_segments constraints and partial unique indexes (FR-004, BR-019, ADR-003)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-study1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+
+      // Invalid state rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
+           VALUES ($1, 'INVALID', 'UTC', now(), now())`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // One ACTIVE session allowed
+      const s1 = await pool.query<{ id: string }>(
+        `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
+         VALUES ($1, 'ACTIVE', 'Asia/Karachi', now(), now())
+         RETURNING id`,
+        [userId],
+      );
+      const sessionId = s1.rows[0]!.id;
+
+      // Second ACTIVE or PAUSED session for same user rejected by partial unique index
+      await expect(
+        pool.query(
+          `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
+           VALUES ($1, 'PAUSED', 'Asia/Karachi', now(), now())`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // One open segment allowed; second open segment for same session rejected
+      await pool.query(
+        `INSERT INTO study_segments (session_id, user_id, local_date, started_at)
+         VALUES ($1, $2, '2026-11-27', now())`,
+        [sessionId, userId],
+      );
+      await expect(
+        pool.query(
+          `INSERT INTO study_segments (session_id, user_id, local_date, started_at)
+           VALUES ($1, $2, '2026-11-27', now())`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+
+      // Negative segment minutes rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO study_segments (session_id, user_id, local_date, started_at, ended_at, minutes)
+           VALUES ($1, $2, '2026-11-27', now(), now(), -1)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+
+      // Required indexes exist
+      const idxs = await pool.query<{ indexname: string }>(
+        `SELECT indexname
+         FROM pg_indexes
+         WHERE indexname IN (
+           'study_sessions_one_open_per_user_idx',
+           'study_segments_one_open_per_session_idx',
+           'study_segments_user_local_date_idx'
+         )
+         ORDER BY indexname`,
+      );
+      expect(idxs.rows.map((r) => r.indexname)).toEqual([
+        'study_segments_one_open_per_session_idx',
+        'study_segments_user_local_date_idx',
+        'study_sessions_one_open_per_user_idx',
+      ]);
+    });
+
+    it('enforces study_payments columns (including day_minutes_total), CHECK >= 0, unique (session_id, event_no, local_date), and user/day index (S6, BR-015, ADR-002, ADR-003)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-studypay1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+      const s1 = await pool.query<{ id: string }>(
+        `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
+         VALUES ($1, 'STOPPED', 'UTC', now(), now())
+         RETURNING id`,
+        [userId],
+      );
+      const sessionId = s1.rows[0]!.id;
+
+      const cols = await pool.query<{ column_name: string; data_type: string }>(
+        `SELECT column_name, data_type
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'study_payments'
+         ORDER BY column_name`,
+      );
+      const colMap = Object.fromEntries(cols.rows.map((c) => [c.column_name, c.data_type]));
+      expect(Object.keys(colMap)).toEqual([
+        'coins_paid',
+        'created_at',
+        'day_minutes_total',
+        'event_no',
+        'id',
+        'local_date',
+        'points_paid',
+        'session_id',
+        'user_id',
+      ]);
+      expect(colMap.day_minutes_total).toBe('integer');
+
+      // Omitting day_minutes_total defaults to 0 (keeps S15 test seeds compatible)
+      const insertedDefault = await pool.query<{ day_minutes_total: number }>(
+        `INSERT INTO study_payments (session_id, user_id, local_date, event_no, coins_paid, points_paid)
+         VALUES ($1, $2, '2026-11-28', 1, 10, 5)
+         RETURNING day_minutes_total`,
+        [sessionId, userId],
+      );
+      expect(insertedDefault.rows[0]?.day_minutes_total).toBe(0);
+
+      // Duplicate (session_id, event_no, local_date) rejected by UNIQUE constraint
+      await expect(
+        pool.query(
+          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+           VALUES ($1, $2, '2026-11-28', 1, 30, 10, 5)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+
+      // Same session_id and event_no on a different local_date (midnight split) is allowed
+      await pool.query(
+        `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+         VALUES ($1, $2, '2026-11-29', 1, 20, 6, 3)`,
+        [sessionId, userId],
+      );
+
+      // Negative day_minutes_total, coins_paid, or points_paid rejected by CHECK >= 0
+      await expect(
+        pool.query(
+          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+           VALUES ($1, $2, '2026-11-28', 2, -1, 0, 0)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(
+          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+           VALUES ($1, $2, '2026-11-28', 2, 0, -1, 0)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(
+          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+           VALUES ($1, $2, '2026-11-28', 2, 0, 0, -1)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+
+      const idx = await pool.query<{ indexname: string }>(
+        `SELECT indexname
+         FROM pg_indexes
+         WHERE tablename = 'study_payments' AND indexname = 'study_payments_user_local_date_idx'`,
+      );
+      expect(idx.rows).toHaveLength(1);
+    });
+
     it('enforces rewards columns (no Task column, no redeemed flag), title CHECK, and cost >= 10 CHECK (FR-013, BR-016, ADR-001)', async () => {
       const { rows } = await pool.query<{ id: string }>(
         `INSERT INTO user_profiles (auth_subject) VALUES ('sub-reward1') RETURNING id`,
@@ -286,7 +458,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       expect(colMap.task_id).toBeUndefined();
       expect(colMap.redeemed).toBeUndefined();
 
-      // Cost of 10 accepted
       const inserted = await pool.query<{ cost: number }>(
         `INSERT INTO rewards (user_id, title, cost)
          VALUES ($1, 'Coffee break', 10)
@@ -295,7 +466,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       );
       expect(inserted.rows[0]?.cost).toBe(10);
 
-      // Cost of 9 rejected by CHECK
       await expect(
         pool.query(
           `INSERT INTO rewards (user_id, title, cost)
@@ -304,7 +474,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         ),
       ).rejects.toThrow();
 
-      // Empty/whitespace title rejected by CHECK
       await expect(
         pool.query(
           `INSERT INTO rewards (user_id, title, cost)
@@ -333,14 +502,12 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       expect(colMap.text).toBe('text');
       expect(colMap.created_at).toBe('timestamp with time zone');
 
-      // Valid 500-char text succeeds
       const inserted = await pool.query<{ id: string }>(
         `INSERT INTO long_term_goals (user_id, text) VALUES ($1, $2) RETURNING id`,
         [userId, 'a'.repeat(500)],
       );
       expect(inserted.rows).toHaveLength(1);
 
-      // Whitespace-only or 501-char text rejected by CHECK
       await expect(
         pool.query(`INSERT INTO long_term_goals (user_id, text) VALUES ($1, '   ')`, [userId]),
       ).rejects.toThrow();
@@ -351,7 +518,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         ]),
       ).rejects.toThrow();
 
-      // Index on (user_id, created_at DESC, id DESC) exists
       const idx = await pool.query<{ indexname: string }>(
         `SELECT indexname
          FROM pg_indexes
@@ -366,7 +532,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       );
       const userId = rows[0]!.id;
 
-      // Verify reminder_schedules columns
       const schedCols = await pool.query<{ column_name: string }>(
         `SELECT column_name
          FROM information_schema.columns
@@ -386,7 +551,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         'user_id',
       ]);
 
-      // Valid DAILY schedule (local_date NULL)
       const daily = await pool.query<{ id: string }>(
         `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
          VALUES ($1, 'DAILY', NULL, '09:00', 'UTC', 'rem@example.com', 'Review notes')
@@ -395,7 +559,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       );
       const scheduleId = daily.rows[0]!.id;
 
-      // DAILY with local_date rejected; ONE_OFF without local_date rejected
       await expect(
         pool.query(
           `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
@@ -411,7 +574,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         ),
       ).rejects.toThrow();
 
-      // Message length bounds enforced by CHECK
       await expect(
         pool.query(
           `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
@@ -427,7 +589,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         ),
       ).rejects.toThrow();
 
-      // Verify scheduled_reminders columns and unique idempotency_key
       const queueCols = await pool.query<{ column_name: string }>(
         `SELECT column_name
          FROM information_schema.columns
@@ -468,7 +629,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       );
       expect(dupRow.rows).toHaveLength(0);
 
-      // Invalid state rejected
       await expect(
         pool.query(
           `INSERT INTO scheduled_reminders (user_id, schedule_id, due_at, state, next_attempt_at, idempotency_key)
@@ -477,7 +637,6 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         ),
       ).rejects.toThrow();
 
-      // Verify system_alerts table
       const alertCols = await pool.query<{ column_name: string }>(
         `SELECT column_name
          FROM information_schema.columns
