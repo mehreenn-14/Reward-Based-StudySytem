@@ -10,6 +10,7 @@ import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
 import { LeaderboardBroadcaster } from './presentation/sse/leaderboard-broadcaster.js';
 import { startReminderWorker } from './presentation/workers/reminder.worker.js';
+import { startSchedulerWorker } from './presentation/workers/scheduler.worker.js';
 import {
   BrevoEmailService,
   ConsoleEmailService,
@@ -118,6 +119,11 @@ const app = createApp({
 });
 
 const reminderWorker = startReminderWorker(reminderService);
+const schedulerWorker = startSchedulerWorker({
+  economyService,
+  reminderService,
+  clock,
+});
 
 const server = app.listen(config.port, () => {
   console.log(`Server listening on http://localhost:${config.port}`);
@@ -126,6 +132,7 @@ const server = app.listen(config.port, () => {
 async function shutdown(): Promise<void> {
   broadcaster?.shutdown();
   reminderWorker.stop();
+  schedulerWorker.stop();
   server.close(async () => {
     await pool.end();
     process.exit(0);
