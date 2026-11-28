@@ -17,6 +17,8 @@ import {
 } from './controllers/health.controller.js';
 import { createLeaderboardRouter } from './controllers/leaderboard.controller.js';
 import { createProfileRouter } from './controllers/profile.controller.js';
+import { createReminderRouter } from './controllers/reminder.controller.js';
+import { createRewardRouter } from './controllers/reward.controller.js';
 import { createStudyRouter } from './controllers/study.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
 import { createWalletRouter } from './controllers/wallet.controller.js';
@@ -38,6 +40,8 @@ export interface AppDependencies {
   economyService?: EconomyService;
   taskService?: TaskService;
   studyService?: StudyService;
+  rewardService?: RewardService;
+  reminderService?: ReminderService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -68,7 +72,7 @@ export function createApp(deps: AppDependencies): Express {
   }
 
   if (deps.userService) {
-    apiRouter.use(createProfileRouter(deps.userService));
+    apiRouter.use(createProfileRouter(deps.userService, deps.cookieSecure ?? false));
   }
 
   if (deps.economyService) {
@@ -81,6 +85,22 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.studyService) {
     apiRouter.use('/study', createStudyRouter(deps.studyService));
+  }
+
+  if (deps.rewardService) {
+    apiRouter.use('/rewards', createRewardRouter(deps.rewardService));
+    apiRouter.use('/goals', createGoalRouter(deps.rewardService));
+  }
+
+  if (deps.reminderService) {
+    apiRouter.use('/reminders', createReminderRouter(deps.reminderService));
+  }
+
+  if (deps.leaderboardBroadcaster) {
+    apiRouter.use(
+      '/leaderboard',
+      createLeaderboardRouter(deps.leaderboardBroadcaster, deps.clock ?? new SystemClock()),
+    );
   }
 
   if (deps.mountApiRoutes) {

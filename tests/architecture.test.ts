@@ -665,4 +665,273 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(indexContent).toContain('leaderboardBroadcaster: broadcaster');
     expect(indexContent).not.toContain('NoopReminderService');
   });
+
+  it('enforces S15 account-deletion boundaries: allowed UserService calls, owner-only table deletes, no provider call inside a transaction, and composition-root wiring (S15, AC-024, ADR-001, ADR-002, ADR-005)', () => {
+    const userServiceFile = path.join(SRC_ROOT, 'user', 'user.service.ts');
+
+    // Allowed: UserService importing all 6 allowed callees strictly via their public index.js
+    expect(
+      checkFileViolations(
+        userServiceFile,
+        [
+          `import type { EconomyService } from '../economy/index.js';`,
+          `import type { TaskService } from '../task/index.js';`,
+          `import type { StudyService } from '../study/index.js';`,
+          `import type { RewardService } from '../reward/index.js';`,
+          `import type { ChallengeAccountDeletion } from '../challenge/index.js';`,
+          `import type { ReminderService } from '../reminder/index.js';`,
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+
+    // Forbidden: UserService importing internal repositories or service files directly
+    for (const badImport of [
+      `import { TaskRepository } from '../task/task.repository.js';`,
+      `import { StudyRepository } from '../study/study.repository.js';`,
+      `import { RewardRepository } from '../reward/reward.repository.js';`,
+      `import { ReminderRepository } from '../reminder/reminder.repository.js';`,
+    ]) {
+      expect(checkFileViolations(userServiceFile, badImport)).toHaveLength(1);
+    }
+
+    // Forbidden: UserService writing or deleting any table owned by another service
+    for (const foreignTable of [
+      'tasks',
+      'study_sessions',
+      'study_segments',
+      'study_payments',
+      'streak_settings',
+      'rewards',
+      'long_term_goals',
+      'challenges',
+      'reminder_schedules',
+      'scheduled_reminders',
+      'system_alerts',
+      'wallets',
+      'economy_transactions',
+    ]) {
+      expect(
+        checkFileViolations(
+          path.join(SRC_ROOT, 'user', 'user.repository.ts'),
+          `const sql = 'DELETE FROM ${foreignTable} WHERE user_id = $1';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Actual src/user/* files only ever write to user_profiles and never DELETE FROM user_profiles/wallets/economy_transactions
+    const userFiles = collectTsFiles(path.join(SRC_ROOT, 'user'));
+    for (const file of userFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const table of extractSqlWrittenTables(content)) {
+        expect(table).toBe('user_profiles');
+      }
+      expect(stripComments(content)).not.toMatch(/\bDELETE\s+FROM\s+(?:public\.)?"?user_profiles"?/i);
+    }
+
+    // Nowhere in src/ may any code DELETE FROM user_profiles, wallets, or economy_transactions (ADR-002, ADR-005)
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    for (const file of allSrcFiles) {
+      const cleaned = stripComments(fs.readFileSync(file, 'utf8'));
+      expect(cleaned).not.toMatch(
+        /\bDELETE\s+FROM\s+(?:public\.)?"?(?:user_profiles|wallets|economy_transactions)"?/i,
+      );
+    }
+
+    // Only the owning module may write (including DELETE) each domain table across src/
+    const ownerByTable = new Map<string, ServiceModule>();
+    for (const [owner, tables] of Object.entries(OWNED_TABLES) as Array<
+      [ServiceModule, readonly string[]]
+    >) {
+      for (const table of tables) {
+        ownerByTable.set(table, owner);
+      }
+    }
+    for (const file of allSrcFiles) {
+      const area = topLevelAreaOf(file);
+      const content = fs.readFileSync(file, 'utf8');
+      for (const table of extractSqlWrittenTables(content)) {
+        expect(area).toBe(ownerByTable.get(table));
+      }
+    }
+
+    // Static check: no authGateway.* call inside any txManager.run(...) callback in src/user/user.service.ts (ADR-001, ADR-005)
+    const userServiceSource = stripComments(fs.readFileSync(userServiceFile, 'utf8'));
+    let searchFrom = 0;
+    while (true) {
+      const idx = userServiceSource.indexOf('this.txManager.run(', searchFrom);
+      if (idx === -1) break;
+      let depth = 0;
+      let endIdx = -1;
+      for (let i = idx + 'this.txManager.run'.length; i < userServiceSource.length; i += 1) {
+        const ch = userServiceSource[i];
+        if (ch === '(') depth += 1;
+        else if (ch === ')') {
+          depth -= 1;
+          if (depth === 0) {
+            endIdx = i;
+            break;
+          }
+        }
+      }
+      expect(endIdx).toBeGreaterThan(idx);
+      const txBlock = userServiceSource.slice(idx, endIdx + 1);
+      expect(txBlock).not.toMatch(/\bauthGateway\b/);
+      searchFrom = endIdx + 1;
+    }
+
+    // Profile controller obeys presentation rules and contains no SQL
+    const profileControllerFile = path.join(
+      SRC_ROOT,
+      'presentation',
+      'controllers',
+      'profile.controller.ts',
+    );
+    const profileControllerContent = fs.readFileSync(profileControllerFile, 'utf8');
+    expect(checkFileViolations(profileControllerFile, profileControllerContent)).toEqual([]);
+    expect(extractSqlReferencedTables(profileControllerContent)).toEqual([]);
+
+    // Composition root wires real taskService, studyService, rewardService, reminderService,
+    // and PendingChallengeAccountDeletion into createUserService
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('taskService,');
+    expect(indexContent).toContain('studyService,');
+    expect(indexContent).toContain('rewardService,');
+    expect(indexContent).toContain('challengeService: challengeDeletionService');
+    expect(indexContent).toContain('PendingChallengeAccountDeletion');
+  });
+
+  it('enforces S6 StudyService boundaries: calls only EconomyService/ReminderService via public index, never touches wallets or economy_transactions, no external call inside txManager.run, and wired with PgEconomyService (S6, FR-006, BR-015, ADR-001, ADR-002, ADR-003)', () => {
+    const studyServiceFile = path.join(SRC_ROOT, 'study', 'study.service.ts');
+    const studyRepoFile = path.join(SRC_ROOT, 'study', 'study.repository.ts');
+
+    // Allowed: importing EconomyService and ReminderService strictly via public index.js
+    expect(
+      checkFileViolations(
+        studyServiceFile,
+        [
+          `import type { EconomyService } from '../economy/index.js';`,
+          `import type { ReminderService } from '../reminder/index.js';`,
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+
+    // Forbidden: StudyService calling user, task, reward, or challenge
+    for (const forbidden of ['user', 'task', 'reward', 'challenge']) {
+      expect(
+        checkFileViolations(
+          studyServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: StudyService importing economy or reminder internals
+    for (const badInternal of [
+      `import { PgEconomyService } from '../economy/economy.service.js';`,
+      `import { creditWallet } from '../economy/economy.repository.js';`,
+      `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      `import { ReminderRepository } from '../reminder/reminder.repository.js';`,
+    ]) {
+      expect(checkFileViolations(studyServiceFile, badInternal)).toHaveLength(1);
+    }
+
+    // Forbidden: StudyRepository writing to wallets or economy_transactions
+    expect(
+      checkFileViolations(
+        studyRepoFile,
+        `const sql = 'UPDATE wallets SET coins_balance = coins_balance + 10 WHERE user_id = $1';`,
+      ),
+    ).toHaveLength(1);
+    expect(
+      checkFileViolations(
+        studyRepoFile,
+        `const sql = 'INSERT INTO economy_transactions (user_id, kind) VALUES ($1, $2)';`,
+      ),
+    ).toHaveLength(1);
+
+    // Forbidden: any other service or presentation writing to study tables
+    for (const studyTable of ['study_sessions', 'study_segments', 'study_payments']) {
+      for (const other of ['user', 'economy', 'task', 'reward', 'challenge', 'reminder']) {
+        const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+        expect(
+          checkFileViolations(badFile, `const sql = 'DELETE FROM ${studyTable} WHERE user_id = $1';`),
+        ).toHaveLength(1);
+      }
+      const badController = path.join(
+        SRC_ROOT,
+        'presentation',
+        'controllers',
+        'study.controller.ts',
+      );
+      expect(
+        checkFileViolations(
+          badController,
+          `const sql = 'INSERT INTO ${studyTable} (user_id) VALUES ($1)';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Actual src/study/* files import only allowed service modules (economy, reminder) and never reference wallets or economy_transactions in SQL
+    const studyFiles = collectTsFiles(path.join(SRC_ROOT, 'study'));
+    expect(studyFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of studyFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'study') {
+          importedServices.add(targetArea);
+        }
+      }
+      const referencedTables = extractSqlReferencedTables(content);
+      expect(referencedTables).not.toContain('wallets');
+      expect(referencedTables).not.toContain('economy_transactions');
+    }
+    expect(Array.from(importedServices).sort()).toEqual(['economy', 'reminder']);
+
+    // Static check: no external HTTP/provider call inside any txManager.run(...) callback in src/study/study.service.ts (ADR-001)
+    const studyServiceSource = stripComments(fs.readFileSync(studyServiceFile, 'utf8'));
+    let searchFrom = 0;
+    let txBlockCount = 0;
+    while (true) {
+      const idx = studyServiceSource.indexOf('this.txManager.run(', searchFrom);
+      if (idx === -1) break;
+      let depth = 0;
+      let endIdx = -1;
+      for (let i = idx + 'this.txManager.run'.length; i < studyServiceSource.length; i += 1) {
+        const ch = studyServiceSource[i];
+        if (ch === '(') depth += 1;
+        else if (ch === ')') {
+          depth -= 1;
+          if (depth === 0) {
+            endIdx = i;
+            break;
+          }
+        }
+      }
+      expect(endIdx).toBeGreaterThan(idx);
+      const txBlock = studyServiceSource.slice(idx, endIdx + 1);
+      expect(txBlock).not.toMatch(/\b(?:fetch|axios|authGateway|emailService)\b|https?:\/\//i);
+      txBlockCount += 1;
+      searchFrom = endIdx + 1;
+    }
+    expect(txBlockCount).toBeGreaterThan(0);
+
+    // Study controller obeys presentation rules and contains no SQL
+    const studyControllerFile = path.join(
+      SRC_ROOT,
+      'presentation',
+      'controllers',
+      'study.controller.ts',
+    );
+    const studyControllerContent = fs.readFileSync(studyControllerFile, 'utf8');
+    expect(checkFileViolations(studyControllerFile, studyControllerContent)).toEqual([]);
+    expect(extractSqlReferencedTables(studyControllerContent)).toEqual([]);
+
+    // Composition root wires real economyService into createStudyService
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('createStudyService({ pool, clock, economyService, reminderService })');
+  });
 });

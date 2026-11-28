@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { PendingChallengeAccountDeletion } from './challenge/index.js';
 import { checkDatabaseHealth, createPool } from './data-access/db.js';
 import {
   PgEconomyService,
@@ -9,6 +10,7 @@ import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
 import { LeaderboardBroadcaster } from './presentation/sse/leaderboard-broadcaster.js';
 import { startReminderWorker } from './presentation/workers/reminder.worker.js';
+import { startSchedulerWorker } from './presentation/workers/scheduler.worker.js';
 import {
   BrevoEmailService,
   ConsoleEmailService,
@@ -27,11 +29,40 @@ const config = getAppConfig();
 const pool = createPool(config.databaseUrl);
 const clock = new SystemClock();
 
-// TODO(S4): replace InMemoryEconomyService stub with the real PostgreSQL EconomyService when S4 merges.
-const economyService = new InMemoryEconomyService(clock);
-const reminderService = new NoopReminderService();
-const taskService = createTaskService({ pool, clock });
-const studyService = createStudyService({ pool, clock });
+let emailService: EmailService;
+if (config.emailAdapter === 'brevo') {
+  if (!config.brevoApiKey || !config.brevoSenderEmail) {
+    throw new Error(
+      'Brevo email configuration is incomplete: set BREVO_API_KEY and BREVO_SENDER_EMAIL in .env',
+    );
+  }
+  emailService = new BrevoEmailService({
+    apiKey: config.brevoApiKey,
+    senderEmail: config.brevoSenderEmail,
+    senderName: config.brevoSenderName,
+  });
+} else {
+  emailService = new ConsoleEmailService();
+}
+
+// S11: LeaderboardBroadcaster wired through EconomyService's PointsChanged hook (ADR-004).
+// The broadcaster never imports repositories directly (ADR-001 presentation rule).
+let broadcaster: LeaderboardBroadcaster | undefined;
+const onPointsChanged: PointsChangedHandler = () => {
+  broadcaster?.markDirty(clock.now());
+};
+const economyService: EconomyService = new PgEconomyService(pool, clock, onPointsChanged);
+broadcaster = new LeaderboardBroadcaster(
+  (connectedUserIds) => economyService.getLeaderboard(connectedUserIds),
+  clock,
+);
+
+const reminderService = createReminderService({ pool, emailService, clock });
+const taskService = createTaskService({ pool, economyService, clock });
+const studyService = createStudyService({ pool, clock, economyService, reminderService });
+const rewardService = createRewardService({ pool, economyService });
+// TODO(S14a): replace PendingChallengeAccountDeletion with the real ChallengeService once S14a/S14b lands.
+const challengeDeletionService = new PendingChallengeAccountDeletion();
 
 let userService;
 let jwtVerifier;
@@ -53,6 +84,13 @@ if (config.authMode === 'supabase') {
     pool,
     economyService,
     reminderService,
+    taskService,
+    studyService,
+    rewardService,
+    challengeService: challengeDeletionService,
+    onAccountDeleted: () => {
+      broadcaster?.markDirty(clock.now());
+    },
     authGateway,
     clock,
     appBaseUrl: config.appBaseUrl,
@@ -72,6 +110,8 @@ const app = createApp({
   economyService,
   taskService,
   studyService,
+  rewardService,
+  reminderService,
   jwtVerifier,
   leaderboardBroadcaster: broadcaster,
   clock,
@@ -79,6 +119,11 @@ const app = createApp({
 });
 
 const reminderWorker = startReminderWorker(reminderService);
+const schedulerWorker = startSchedulerWorker({
+  economyService,
+  reminderService,
+  clock,
+});
 
 const server = app.listen(config.port, () => {
   console.log(`Server listening on http://localhost:${config.port}`);
@@ -87,6 +132,7 @@ const server = app.listen(config.port, () => {
 async function shutdown(): Promise<void> {
   broadcaster?.shutdown();
   reminderWorker.stop();
+  schedulerWorker.stop();
   server.close(async () => {
     await pool.end();
     process.exit(0);

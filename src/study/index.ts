@@ -1,5 +1,7 @@
 import type { Pool } from 'pg';
 import { createTransactionManager } from '../data-access/tx.js';
+import type { EconomyService } from '../economy/index.js';
+import type { ReminderService } from '../reminder/index.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import { StudyRepository } from './study.repository.js';
 import { StudyService } from './study.service.js';
@@ -25,10 +27,12 @@ export {
   type StudySessionState,
 } from './study.timer.js';
 export {
+  buildStudyAwardKey,
   StudyService,
   type DayEndedNoticeDto,
   type FinalizeTimedOutResult,
   type InterruptedNoticeDto,
+  type PaymentSummaryItem,
   type StudyConfirmationDto,
   type StudySessionDto,
   type StudyStateResponse,
@@ -36,7 +40,9 @@ export {
 
 export interface CreateStudyServiceOptions {
   pool: Pool;
+  economyService: EconomyService;
   clock?: Clock;
+  reminderService?: ReminderService;
 }
 
 /**
@@ -49,5 +55,7 @@ export function createStudyService(options: CreateStudyServiceOptions): StudySer
     txManager,
     studyRepository,
     clock: options.clock ?? new SystemClock(),
+    economyService: options.economyService,
+    reminderService: options.reminderService,
   });
 }

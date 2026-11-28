@@ -9,6 +9,7 @@ import {
   startStudySession,
   stopStudySession,
   type StudyInterruptedNotice,
+  type StudyPaymentSummaryItem,
   type StudyStateData,
 } from './api';
 import {
@@ -84,7 +85,39 @@ const badgeStyle = (bg: string, fg: string) =>
     color: fg,
   }) as const;
 
-export function StudyPage({ userTimezone }: { userTimezone: string }) {
+function summarizeStudyPayments(
+  payments?: readonly StudyPaymentSummaryItem[],
+): { coins: number; points: number } | null {
+  if (!payments || payments.length === 0) {
+    return null;
+  }
+  let coins = 0;
+  let points = 0;
+  for (const item of payments) {
+    coins += item.coinsEarned;
+    points += item.pointsEarned;
+  }
+  return coins > 0 || points > 0 ? { coins, points } : null;
+}
+
+function formatEarnedMessage(earned: { coins: number; points: number }): string {
+  const parts: string[] = [];
+  if (earned.coins > 0) {
+    parts.push(`+${earned.coins} ${earned.coins === 1 ? 'Coin' : 'Coins'}`);
+  }
+  if (earned.points > 0) {
+    parts.push(`+${earned.points} ${earned.points === 1 ? 'Point' : 'Points'}`);
+  }
+  return `Study earned ${parts.join(' and ')}.`;
+}
+
+export function StudyPage({
+  userTimezone,
+  onStudyPaid,
+}: {
+  userTimezone: string;
+  onStudyPaid?: () => void | Promise<void>;
+}) {
   const [stateData, setStateData] = useState<StudyStateData | null>(null);
   const [syncedAtMs, setSyncedAtMs] = useState<number>(() => Date.now());
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -94,6 +127,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
   const [heartbeatWarning, setHeartbeatWarning] = useState<string | null>(null);
   const [interruptedNotice, setInterruptedNotice] = useState<StudyInterruptedNotice | null>(null);
   const [dayEndedMessage, setDayEndedMessage] = useState<string | null>(null);
+  const [earnedMessage, setEarnedMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
 
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -106,26 +140,37 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
       ? stateData.session
       : null;
 
-  const applyServerState = useCallback((next: StudyStateData, options?: { keepNotice?: boolean }) => {
-    const captureMs = Date.now();
-    setStateData(next);
-    setSyncedAtMs(captureMs);
-    setNowMs(captureMs);
-    setHeartbeatWarning(null);
-    confirmationTriggeredZeroRef.current = false;
+  const applyServerState = useCallback(
+    (next: StudyStateData, options?: { keepNotice?: boolean; refreshWallet?: boolean }) => {
+      const captureMs = Date.now();
+      setStateData(next);
+      setSyncedAtMs(captureMs);
+      setNowMs(captureMs);
+      setHeartbeatWarning(null);
+      confirmationTriggeredZeroRef.current = false;
 
-    if (next.interruptedNotice) {
-      setInterruptedNotice(next.interruptedNotice);
-    } else if (!options?.keepNotice) {
-      setInterruptedNotice(null);
-    }
+      if (next.interruptedNotice) {
+        setInterruptedNotice(next.interruptedNotice);
+      } else if (!options?.keepNotice) {
+        setInterruptedNotice(null);
+      }
 
-    if (next.dayEndedNotice) {
-      setDayEndedMessage(
-        'Your paused study session from an earlier day was closed. Start a new session whenever you are ready.',
-      );
-    }
-  }, []);
+      if (next.dayEndedNotice) {
+        setDayEndedMessage(
+          'Your paused study session from an earlier day was closed. Start a new session whenever you are ready.',
+        );
+      }
+
+      const earned = summarizeStudyPayments(next.payments);
+      if (earned) {
+        setEarnedMessage(formatEarnedMessage(earned));
+        void onStudyPaid?.();
+      } else if (options?.refreshWallet) {
+        void onStudyPaid?.();
+      }
+    },
+    [onStudyPaid],
+  );
 
   const syncFromServer = useCallback(
     async (options?: { announce?: string; keepNotice?: boolean }) => {
@@ -300,13 +345,15 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
   async function runAction(
     action: () => Promise<StudyStateData>,
     successAnnouncement: string,
+    options?: { refreshWallet?: boolean },
   ) {
     setError(null);
     setDayEndedMessage(null);
+    setEarnedMessage(null);
     setSubmitting(true);
     try {
       const next = await action();
-      applyServerState(next);
+      applyServerState(next, { refreshWallet: options?.refreshWallet });
       setAnnouncement(successAnnouncement);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'SESSION_DAY_ENDED') {
@@ -316,6 +363,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
         await syncFromServer({ keepNotice: true });
       } else if (err instanceof ApiError && err.code === 'CONFIRMATION_TOO_LATE') {
         setError(err.message);
+        void onStudyPaid?.();
         await syncFromServer({ keepNotice: true });
       } else if (err instanceof ApiError && err.code === 'SESSION_ALREADY_OPEN') {
         setError(err.message);
@@ -377,6 +425,20 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
         >
           Your last session was interrupted. Time up to{' '}
           <strong>{formatLocalTime(interruptedNotice.endedAt, userTimezone)}</strong> was counted.
+        </div>
+      )}
+
+      {earnedMessage && (
+        <div
+          role="status"
+          style={{
+            ...cardStyle,
+            backgroundColor: '#f0fdf4',
+            borderColor: '#22c55e',
+            color: '#166534',
+          }}
+        >
+          {earnedMessage}
         </div>
       )}
 
@@ -462,7 +524,9 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void runAction(pauseStudySession, 'Study session paused.')}
+              onClick={() =>
+                void runAction(pauseStudySession, 'Study session paused.', { refreshWallet: true })
+              }
               style={secondaryButtonStyle}
             >
               {submitting ? 'Working...' : 'Pause'}
@@ -470,7 +534,9 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void runAction(stopStudySession, 'Study session stopped.')}
+              onClick={() =>
+                void runAction(stopStudySession, 'Study session stopped.', { refreshWallet: true })
+              }
               style={primaryButtonStyle}
             >
               {submitting ? 'Working...' : 'Stop'}
@@ -515,7 +581,9 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
             <button
               type="button"
               disabled={submitting}
-              onClick={() => void runAction(stopStudySession, 'Study session stopped.')}
+              onClick={() =>
+                void runAction(stopStudySession, 'Study session stopped.', { refreshWallet: true })
+              }
               style={secondaryButtonStyle}
             >
               {submitting ? 'Working...' : 'Stop'}

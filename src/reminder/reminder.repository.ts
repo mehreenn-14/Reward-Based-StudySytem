@@ -621,4 +621,14 @@ export class ReminderRepository {
     );
     return res.rows.length > 0;
   }
+
+  /**
+   * Deletes all scheduled_reminders and reminder_schedules (including recipient_email copies)
+   * for the Student inside UserService's account-deletion transaction (AC-024, ADR-001, ADR-005).
+   * Deletes child rows before parent rows. Never touches system_alerts.
+   */
+  async deleteAllByUserId(tx: Tx, userId: string): Promise<void> {
+    await tx.query(`DELETE FROM scheduled_reminders WHERE user_id = $1`, [userId]);
+    await tx.query(`DELETE FROM reminder_schedules WHERE user_id = $1`, [userId]);
+  }
 }

@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { withTransaction } from '../data-access/tx.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import { DomainError } from '../shared/errors.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
@@ -27,7 +28,9 @@ import {
   ledgerKeyExists,
   lockWallet,
   queryLeaderboard,
+  resetDueBatch,
   resetWalletPoints,
+  selectSkippedResetWalletIds,
   selectWalletBalances,
   type LockedWallet,
 } from './economy.repository.js';
@@ -78,8 +81,8 @@ function notImplemented(method: string, slice: string): DomainError {
  * Real PostgreSQL EconomyService (ADR-002). S4 delivers createWallet, getBalances, award,
  * spendCoins and isProcessed, with the guarded stale-wallet reset inside award. It is the
  * only code that changes balances or inserts ledger rows (AGENTS.md §5), and it calls no
- * other service. Write methods take the orchestrating service's tx; the caller owns commit
- * and rollback.
+ * other service. Caller-orchestrated writes take the caller's tx; resetDue owns its batch
+ * transactions because it is the scheduler's public economy operation.
  */
 export class PgEconomyService implements EconomyService {
   private readonly pool: Pool;
@@ -205,7 +208,7 @@ export class PgEconomyService implements EconomyService {
   }
 
   // Not part of S4. Escrow and settlement arrive with the Economy side of S14a/S14b,
-  // earnedPoints with S14b, and resetDue with S12.
+  // and earnedPoints with S14b.
   async escrow(_tx: Tx, _challenge: ChallengeEscrowInput): Promise<void> {
     throw notImplemented('escrow', 'S14a');
   }
@@ -223,7 +226,35 @@ export class PgEconomyService implements EconomyService {
   }
 
   async resetDue(): Promise<ResetDueResult> {
-    throw notImplemented('resetDue', 'S12');
+    const now = this.clock.now();
+    const monthStart = utcMonthStart(now);
+
+    while (true) {
+      const batch = await withTransaction(this.pool, async (tx) => {
+        const wallets = await resetDueBatch(
+          tx,
+          monthStart,
+          DOMAIN_CONFIG.ECONOMY_RESET_BATCH_SIZE,
+          now,
+        );
+        for (const wallet of wallets) {
+          if (wallet.oldPoints > 0) {
+            const userId = wallet.userId;
+            const handler = this.onPointsChanged;
+            tx.afterCommit(() => handler({ userId }));
+          }
+        }
+        return wallets;
+      });
+
+      if (batch.length === 0) {
+        break;
+      }
+    }
+
+    return {
+      skippedUserIds: await selectSkippedResetWalletIds(this.pool, monthStart),
+    };
   }
 
   /** Ranks once for every connected viewer and builds DTO-only snapshots in the service layer. */

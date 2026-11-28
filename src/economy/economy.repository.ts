@@ -44,6 +44,11 @@ export interface LedgerRowInput {
   createdAt: Date;
 }
 
+export interface ResetBatchWallet {
+  userId: string;
+  oldPoints: number;
+}
+
 /** Creates the wallet once; a second call for the same user changes nothing. */
 export async function insertWallet(tx: Tx, userId: string, monthStart: string): Promise<void> {
   await tx.query(
@@ -111,6 +116,65 @@ export async function resetWalletPoints(
      WHERE user_id = $1`,
     [userId, monthStart],
   );
+}
+
+/**
+ * Resets one locked batch and writes its ledger rows atomically (ADR-003).
+ * SKIP LOCKED allows another reset caller to make progress without waiting.
+ */
+export async function resetDueBatch(
+  tx: Tx,
+  monthStart: string,
+  batchSize: number,
+  createdAt: Date,
+): Promise<ResetBatchWallet[]> {
+  const { rows } = await tx.query<{
+    user_id: string;
+    old_points: number;
+  }>(
+    `WITH due AS (
+       SELECT user_id, points_balance AS old_points
+       FROM wallets
+       WHERE last_reset_month < $1::date AND reserved_points = 0
+       ORDER BY user_id
+       LIMIT $2
+       FOR UPDATE SKIP LOCKED
+     ),
+     updated AS (
+       UPDATE wallets w
+       SET points_balance = 0, last_reset_month = $1::date
+       FROM due
+       WHERE w.user_id = due.user_id
+       RETURNING w.user_id, due.old_points
+     ),
+     inserted AS (
+       INSERT INTO economy_transactions (user_id, kind, points_delta, award_key, created_at)
+       SELECT user_id, 'MONTHLY_RESET', -old_points,
+              'reset:' || user_id || ':' || $1::text, $3
+       FROM updated
+       RETURNING user_id
+     )
+     SELECT updated.user_id, updated.old_points
+     FROM updated
+     JOIN inserted USING (user_id)`,
+    [monthStart, batchSize, createdAt],
+  );
+  return rows.map((row) => ({ userId: row.user_id, oldPoints: row.old_points }));
+}
+
+/** Returns stale wallets that are still skipped because they hold reserved Points. */
+export async function selectSkippedResetWalletIds(
+  queryable: Queryable,
+  monthStart: string,
+): Promise<string[]> {
+  const { rows } = await queryable.query<{ user_id: string }>(
+    `SELECT user_id
+     FROM wallets
+     WHERE last_reset_month < $1::date AND reserved_points > 0
+     ORDER BY user_id`,
+    [monthStart],
+  );
+  return rows.map((row) => row.user_id);
 }
 
 /** True when a ledger row with this award_key (award, purchase or reset key) already exists. */

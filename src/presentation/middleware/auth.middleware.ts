@@ -43,12 +43,9 @@ export function createAuthMiddleware(userService: UserService, jwtVerifier: JwtV
       }
 
       const claims = await jwtVerifier.verifyAccessToken(accessToken);
-      const profile = await userService.getOrProvisionByAuthSubject(
-        claims.authSubject,
-        claims.email,
-      );
+      const profile = await userService.getActiveByAuthSubject(claims.authSubject);
 
-      if (profile.deletedAt !== null) {
+      if (!profile) {
         next(new UnauthorizedError());
         return;
       }

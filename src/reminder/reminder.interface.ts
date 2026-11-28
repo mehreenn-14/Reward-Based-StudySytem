@@ -73,11 +73,17 @@ export interface ReminderService {
 
   rescheduleForTimezoneChange(tx: Tx, userId: string, newTimezone: string): Promise<void>;
 
-  /**
-   * Records an operator alert in system_alerts (AGENTS.md §4).
-   * Any service except EconomyService may call this — never insert into system_alerts directly.
-   * category: short machine-readable label (e.g. 'FINALIZE_TIMED_OUT_FAILED')
-   * detail: human-readable explanation for the operator
-   */
-  recordAlert(category: string, detail: string): Promise<void>;
+  deleteAllForUser(tx: Tx, userId: string): Promise<void>;
+
+  runStartupSweep(): Promise<number>;
+
+  reapExpiredLeases(): Promise<number>;
+
+  processDueReminders(batchSize?: number): Promise<ProcessRemindersResult>;
+
+  recordAlert(kind: string, detail: string | Record<string, unknown>, tx?: Tx): Promise<SystemAlert>;
+
+  listAlerts(limit?: number): Promise<SystemAlert[]>;
+
+  requeueReminder(reminderId: string): Promise<boolean>;
 }

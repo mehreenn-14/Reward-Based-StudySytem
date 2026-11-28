@@ -127,4 +127,8 @@ export class GoalRepository {
     );
     return result.rows.length > 0;
   }
+
+  async deleteAllByUserId(tx: Tx, userId: string): Promise<void> {
+    await tx.query(`DELETE FROM long_term_goals WHERE user_id = $1`, [userId]);
+  }
 }
