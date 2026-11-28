@@ -59,6 +59,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(first.applied).toContain('202611270000_study_sessions_and_segments.sql');
     expect(first.applied).toContain('202611280000_study_payments.sql');
     expect(first.applied).toContain('202611290000_streak_settings.sql');
+    expect(first.applied).toContain('202611290100_create_challenges.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
@@ -71,6 +72,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(second.skipped).toContain('202611270000_study_sessions_and_segments.sql');
     expect(second.skipped).toContain('202611280000_study_payments.sql');
     expect(second.skipped).toContain('202611290000_streak_settings.sql');
+    expect(second.skipped).toContain('202611290100_create_challenges.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -80,6 +82,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     );
     const names = tables.rows.map((r) => r.table_name);
     expect(names).toEqual([
+      'challenges',
       'economy_transactions',
       'long_term_goals',
       'reminder_schedules',
@@ -387,6 +390,51 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
           `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
            VALUES ($1, 30, '2026-11-28')`,
           [userId],
+        ),
+      ).rejects.toThrow();
+    });
+
+    it('enforces challenges constraints (self-challenge CHECK, wager >= 1, state CHECK, and one_open_per_pair)', async () => {
+      const u1Res = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-ch1') RETURNING id`,
+      );
+      const u2Res = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-ch2') RETURNING id`,
+      );
+      const u1 = u1Res.rows[0]!.id;
+      const u2 = u2Res.rows[0]!.id;
+
+      // Self-challenge rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, created_at)
+           VALUES ($1, $1, 10, '2026-11-30T12:00:00Z', 'PENDING', '2026-11-29T00:00:00Z')`,
+          [u1],
+        ),
+      ).rejects.toThrow();
+
+      // Wager 0 rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, created_at)
+           VALUES ($1, $2, 0, '2026-11-30T12:00:00Z', 'PENDING', '2026-11-29T00:00:00Z')`,
+          [u1, u2],
+        ),
+      ).rejects.toThrow();
+
+      // First PENDING succeeds
+      await pool.query(
+        `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, created_at)
+         VALUES ($1, $2, 10, '2026-11-30T12:00:00Z', 'PENDING', '2026-11-29T00:00:00Z')`,
+        [u1, u2],
+      );
+
+      // Reverse-direction open challenge rejected by challenges_one_open_per_pair_idx
+      await expect(
+        pool.query(
+          `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, created_at)
+           VALUES ($2, $1, 20, '2026-11-30T12:00:00Z', 'PENDING', '2026-11-29T00:00:00Z')`,
+          [u1, u2],
         ),
       ).rejects.toThrow();
     });

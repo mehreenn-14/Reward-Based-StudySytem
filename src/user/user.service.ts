@@ -389,4 +389,50 @@ export class UserService {
       }
     }
   }
+
+  /**
+   * Read-only exact, case-insensitive lookup of an active Student by display name (FR-010, S14a).
+   * Returns only studentId and displayName (never email, timezone, or balances).
+   */
+  async findActiveStudentByDisplayName(
+    rawDisplayName: string,
+  ): Promise<{ studentId: string; displayName: string } | null> {
+    const trimmed = rawDisplayName.trim();
+    if (
+      trimmed.length < DOMAIN_CONFIG.DISPLAY_NAME_MIN_LENGTH ||
+      trimmed.length > DOMAIN_CONFIG.DISPLAY_NAME_MAX_LENGTH
+    ) {
+      return null;
+    }
+    return this.userRepository.findActiveStudentByDisplayName(trimmed);
+  }
+
+  /**
+   * Read-only display-name resolution for up to STUDENT_DISPLAY_NAMES_MAX_IDS (50) ids (S14a).
+   * Rejects malformed UUIDs or >50 ids with ValidationError.
+   */
+  async getDisplayNames(rawIds: readonly string[]): Promise<Record<string, string>> {
+    if (rawIds.length > DOMAIN_CONFIG.STUDENT_DISPLAY_NAMES_MAX_IDS) {
+      throw new ValidationError(
+        `At most ${DOMAIN_CONFIG.STUDENT_DISPLAY_NAMES_MAX_IDS} student ids may be requested at once`,
+      );
+    }
+
+    const uuidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uniqueIds: string[] = [];
+    const seen = new Set<string>();
+    for (const rawId of rawIds) {
+      const id = rawId.trim();
+      if (!uuidPattern.test(id)) {
+        throw new ValidationError('All student ids must be valid UUIDs');
+      }
+      if (!seen.has(id)) {
+        seen.add(id);
+        uniqueIds.push(id);
+      }
+    }
+
+    return this.userRepository.findActiveDisplayNamesByIds(uniqueIds);
+  }
 }

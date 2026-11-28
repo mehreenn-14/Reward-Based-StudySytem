@@ -387,3 +387,72 @@ export function fetchStudyStreak(): Promise<StreakData> {
 export function updateStreakMinimum(minimumMinutes: number): Promise<StreakData> {
   return jsonRequest('/api/study/streak/minimum', 'PUT', { minimumMinutes });
 }
+
+export type ChallengeState =
+  | 'PENDING'
+  | 'ACCEPTED'
+  | 'REJECTED'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'RESOLVED';
+
+export interface ChallengeData {
+  id: string;
+  role: 'sender' | 'recipient';
+  opponentId: string;
+  wager: number;
+  deadline: string;
+  state: ChallengeState;
+  displayState: ChallengeState;
+  acceptedAt: string | null;
+}
+
+export interface StudentLookupData {
+  studentId: string;
+  displayName: string;
+}
+
+export function lookupStudentByDisplayName(displayName: string): Promise<StudentLookupData> {
+  return jsonRequest(
+    `/api/students/lookup?displayName=${encodeURIComponent(displayName.trim())}`,
+    'GET',
+  );
+}
+
+export async function fetchStudentDisplayNames(
+  ids: readonly string[],
+): Promise<Record<string, string>> {
+  if (ids.length === 0) {
+    return {};
+  }
+  const res = await jsonRequest<{ names: Record<string, string> }>(
+    `/api/students/display-names?ids=${encodeURIComponent(ids.join(','))}`,
+    'GET',
+  );
+  return res.names;
+}
+
+export async function fetchChallenges(): Promise<ChallengeData[]> {
+  const res = await jsonRequest<{ challenges: ChallengeData[] }>('/api/challenges', 'GET');
+  return res.challenges;
+}
+
+export function sendChallenge(input: {
+  recipientId: string;
+  wager: number;
+  deadline: string;
+}): Promise<ChallengeData> {
+  return jsonRequest('/api/challenges', 'POST', input);
+}
+
+export function acceptChallenge(challengeId: string): Promise<ChallengeData> {
+  return jsonRequest(`/api/challenges/${encodeURIComponent(challengeId)}/accept`, 'POST', {});
+}
+
+export function rejectChallenge(challengeId: string): Promise<ChallengeData> {
+  return jsonRequest(`/api/challenges/${encodeURIComponent(challengeId)}/reject`, 'POST', {});
+}
+
+export function cancelChallenge(challengeId: string): Promise<ChallengeData> {
+  return jsonRequest(`/api/challenges/${encodeURIComponent(challengeId)}/cancel`, 'POST', {});
+}
