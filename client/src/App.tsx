@@ -20,6 +20,7 @@ import {
   type ReminderFailureNoticeData,
   type WalletBalancesData,
 } from './api';
+import { ChallengesPage } from './ChallengesPage';
 import { GoalsPage } from './GoalsPage';
 import { LeaderboardPage } from './LeaderboardPage';
 import { RemindersPage } from './RemindersPage';
@@ -28,7 +29,7 @@ import { StudyPage } from './StudyPage';
 import { TasksPage } from './TasksPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'study' | 'tasks' | 'rewards' | 'goals' | 'leaderboard' | 'reminders' | 'profile';
+type SignedInView = 'study' | 'tasks' | 'rewards' | 'goals' | 'challenges' | 'leaderboard' | 'reminders' | 'profile';
 
 // Deduplicates the one-time notice fetch across React StrictMode double-mounts per signed-in session.
 const noticeFetchCache = new Map<string, Promise<ReminderFailureNoticeData[]>>();
@@ -597,6 +598,13 @@ function SignedInHomePage({
         </button>
         <button
           type="button"
+          onClick={() => setView('challenges')}
+          disabled={view === 'challenges'}
+        >
+          Challenges
+        </button>
+        <button
+          type="button"
           onClick={() => setView('leaderboard')}
           disabled={view === 'leaderboard'}
         >
@@ -653,6 +661,8 @@ function SignedInHomePage({
         <RewardsPage onRewardPurchased={refreshWallet} />
       ) : view === 'goals' ? (
         <GoalsPage />
+      ) : view === 'challenges' ? (
+        <ChallengesPage userTimezone={profile.userTimezone} />
       ) : view === 'leaderboard' ? (
         <LeaderboardPage />
       ) : view === 'reminders' ? (
