@@ -1,0 +1,176 @@
+/*
+ * Page-Specific Layouts: Home Dashboard, Goal Ovals, Leaderboard, Store,
+ * Tasks, Study, Goals, Reminders & Profile
+ */
+
+/* ==========================================================================
+   Home Dashboard & Staggered Goal Ovals
+   ========================================================================== */
+
+.home-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.home-goals {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+}
+
+.home-goals__header {
+  display: flex;
+  justify-content: center;
+}
+
+.home-goals__title-pill {
+  border-radius: var(--radius-pill);
+  padding: 0.55rem 1.75rem;
+}
+
+.home-goals__heading {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.45rem, 2.6vw, 1.95rem);
+  color: var(--color-rose-deep);
+}
+
+.goal-ovals {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+  padding: 0.25rem 0 0.5rem;
+}
+
+.goal-ovals--single {
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+}
+
+.goal-oval {
+  min-height: 132px;
+  border-radius: 50% / 50%;
+  padding: 1.35rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Loose staggered cluster matching Prototype 3 wireframe */
+.goal-oval--pos-1 {
+  margin-top: 0;
+}
+
+.goal-oval--pos-2 {
+  margin-top: 1.85rem;
+}
+
+.goal-oval--pos-3 {
+  margin-top: 0.35rem;
+}
+
+.goal-oval__text {
+  margin: 0;
+  color: var(--color-bark-ink);
+  font-size: 0.96rem;
+  font-weight: 500;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.goal-oval__muted {
+  color: var(--color-trunk-brown);
+}
+
+.goal-oval--empty {
+  width: 100%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--font-body);
+}
+
+.goal-oval--empty::before {
+  border: 2px dashed var(--color-warm-brown);
+}
+
+.goal-oval--empty:hover::before {
+  border-color: var(--color-rose-deep);
+  background: var(--glass-bg);
+}
+
+.goal-oval__empty-text {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--color-rose-deep);
+}
+
+.home-goals__more {
+  display: flex;
+  justify-content: center;
+}
+
+/* Dashboard Cards Row */
+.home-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.35rem;
+  align-items: start;
+}
+
+.dashboard-card {
+  padding: 0;
+}
+
+.dashboard-card__header {
+  padding: 0.85rem 1.35rem;
+  border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
+  background: var(--glass-dark-bg);
+  border-bottom: 1px solid var(--glass-dark-border);
+  color: var(--color-peach-cream);
+}
+
+.dashboard-card__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  color: var(--color-peach-cream);
+  letter-spacing: 0.04em;
+}
+
+.dashboard-card__body {
+  padding: 1.25rem 1.35rem 1.4rem;
+}
+
+/* Responsive stacking */
+@media (max-width: 900px) {
+  .goal-ovals {
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+  }
+
+  .goal-oval--pos-1,
+  .goal-oval--pos-2,
+  .goal-oval--pos-3 {
+    margin-top: 0;
+  }
+
+  .goal-oval {
+    border-radius: var(--radius-panel);
+    min-height: 88px;
+    padding: 1rem 1.35rem;
+  }
+
+  .home-cards {
+    grid-template-columns: 1fr;
+  }
+}

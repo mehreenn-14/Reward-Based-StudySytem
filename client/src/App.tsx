@@ -21,6 +21,7 @@ import {
   type WalletBalancesData,
 } from './api';
 import { GoalsPage } from './GoalsPage';
+import { HomeGoalsCluster } from './HomeGoalsCluster';
 import { LeaderboardPage } from './LeaderboardPage';
 import { RemindersPage } from './RemindersPage';
 import { RewardsPage } from './RewardsPage';
@@ -795,9 +796,35 @@ function SignedInHomePage({
 
           <main className="app-main">
             {view === 'home' ? (
-              <section className="glass-panel">
-                <TasksPage userTimezone={profile.userTimezone} onTaskCompleted={refreshWallet} />
-              </section>
+              <div className="home-dashboard">
+                <HomeGoalsCluster onOpenGoals={() => navigateTo('goals')} />
+
+                <div className="home-cards">
+                  <div className="glass-panel dashboard-card">
+                    <div className="dashboard-card__header">
+                      <h2 className="dashboard-card__title">To-Do List</h2>
+                    </div>
+                    <div className="dashboard-card__body">
+                      <TasksPage
+                        userTimezone={profile.userTimezone}
+                        onTaskCompleted={refreshWallet}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="glass-panel dashboard-card">
+                    <div className="dashboard-card__header">
+                      <h2 className="dashboard-card__title">Time Tracking</h2>
+                    </div>
+                    <div className="dashboard-card__body">
+                      <StudyPage
+                        userTimezone={profile.userTimezone}
+                        onStudyPaid={refreshWallet}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
             ) : view === 'study' ? (
         <StudyPage userTimezone={profile.userTimezone} onStudyPaid={refreshWallet} />
       ) : view === 'tasks' ? (
