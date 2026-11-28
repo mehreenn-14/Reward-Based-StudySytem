@@ -43,6 +43,10 @@ export class NoopReminderService implements ReminderService {
     // No-op
   }
 
+  async deleteAllForUser(_tx: Tx, _userId: string): Promise<void> {
+    // No-op
+  }
+
   async runStartupSweep(): Promise<number> {
     return 0;
   }

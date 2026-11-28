@@ -153,4 +153,8 @@ export class RewardRepository {
     );
     return result.rows.length > 0;
   }
+
+  async deleteAllByUserId(tx: Tx, userId: string): Promise<void> {
+    await tx.query(`DELETE FROM rewards WHERE user_id = $1`, [userId]);
+  }
 }

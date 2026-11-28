@@ -500,4 +500,16 @@ export class StudyRepository {
       openSegmentStartedAt: row.open_segment_started_at,
     }));
   }
+
+  /**
+   * Deletes all study records owned by StudyService for the given Student inside UserService's
+   * account-deletion transaction (AC-024, ADR-001). Deletes children before parents so no FK fails.
+   * Does not touch wallets or economy_transactions (already-paid awards stay in the ledger).
+   * TODO(S7): also DELETE FROM streak_settings WHERE user_id = $1 once S7 adds that table.
+   */
+  async deleteAllByUserId(tx: Tx, userId: string): Promise<void> {
+    await tx.query(`DELETE FROM study_payments WHERE user_id = $1`, [userId]);
+    await tx.query(`DELETE FROM study_segments WHERE user_id = $1`, [userId]);
+    await tx.query(`DELETE FROM study_sessions WHERE user_id = $1`, [userId]);
+  }
 }

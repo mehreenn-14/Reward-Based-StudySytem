@@ -617,6 +617,15 @@ export class StudyService {
     return { finalizedCount };
   }
 
+  /**
+   * Removes all study data for a Student inside UserService's account-deletion transaction
+   * (AC-024, ADR-001, ADR-005). Acquires the per-user lock so finalizeTimedOut() cannot race.
+   */
+  async deleteAllForUser(tx: Tx, userId: string): Promise<void> {
+    await this.studyRepository.acquireUserLock(tx, userId);
+    await this.studyRepository.deleteAllByUserId(tx, userId);
+  }
+
   private async lazyFinalizeOpenSession(
     tx: Tx,
     userId: string,

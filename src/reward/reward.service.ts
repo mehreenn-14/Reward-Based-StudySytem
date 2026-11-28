@@ -2,6 +2,7 @@ import type { TransactionManager } from '../data-access/tx.js';
 import type { EconomyService } from '../economy/index.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
 import { ValidationError } from '../shared/errors.js';
+import type { Tx } from '../shared/types.js';
 import type { GoalRecord, GoalRepository } from './goal.repository.js';
 import { GoalNotFoundError, RewardNotFoundError } from './reward.errors.js';
 import type { RewardRecord, RewardRepository } from './reward.repository.js';
@@ -315,5 +316,14 @@ export class RewardService {
         throw new GoalNotFoundError();
       }
     });
+  }
+
+  /**
+   * Removes all Reward Store items and Long-Term Goals belonging to the Student inside
+   * UserService's account-deletion transaction (AC-024, ADR-001, ADR-005).
+   */
+  async deleteAllForUser(tx: Tx, userId: string): Promise<void> {
+    await this.rewardRepository.deleteAllByUserId(tx, userId);
+    await this.goalRepository.deleteAllByUserId(tx, userId);
   }
 }

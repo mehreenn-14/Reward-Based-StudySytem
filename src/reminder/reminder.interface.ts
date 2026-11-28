@@ -73,6 +73,8 @@ export interface ReminderService {
 
   rescheduleForTimezoneChange(tx: Tx, userId: string, newTimezone: string): Promise<void>;
 
+  deleteAllForUser(tx: Tx, userId: string): Promise<void>;
+
   runStartupSweep(): Promise<number>;
 
   reapExpiredLeases(): Promise<number>;
