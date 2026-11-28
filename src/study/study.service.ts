@@ -23,9 +23,20 @@ import {
   isInsideConfirmationWindow,
   resolveActiveSessionCutoff,
   splitSegmentAtLocalMidnights,
+  type SegmentPiece,
   type StudySessionState,
 } from './study.timer.js';
 import { calculateCurrentStreak, type StreakEndsOn } from './study.streak.js';
+
+/** Deterministic study award key (ADR-002): study:{user_id}:{session_id}:{event_no}:{local_date}. */
+export function buildStudyAwardKey(
+  userId: string,
+  sessionId: string,
+  eventNo: number,
+  localDate: string,
+): string {
+  return `study:${userId}:${sessionId}:${eventNo}:${localDate}`;
+}
 
 export interface StudyConfirmationDto {
   dueAt: string;
@@ -68,8 +79,8 @@ export interface StudyStateResponse {
   serverNow: string;
   localDate: string;
   todayMinutes: number;
-  /** Payments awarded at this pause/stop event (empty on start, resume, heartbeat, confirm). */
-  payments: PaymentSummaryItem[];
+  /** Payments awarded at this pause/stop event (populated in S6). */
+  payments?: PaymentSummaryItem[];
   interruptedNotice: InterruptedNoticeDto | null;
   dayEndedNotice: DayEndedNoticeDto | null;
 }
@@ -105,7 +116,7 @@ interface LazyFinalizationResult {
   interruptedNotice: InterruptedNoticeDto | null;
   dayEndedNotice: DayEndedNoticeDto | null;
   finalizedReason: FinalizedReason;
-  payments: PaymentSummaryItem[];
+  payments?: PaymentSummaryItem[];
 }
 
 function sumSegmentSeconds(segments: readonly StudySegmentRecord[], now: Date): number {
@@ -400,7 +411,11 @@ export class StudyService {
         finalized.openSession.id,
         userTimezone,
       );
-      // TODO(S6): compute Day totals from study_segments/study_payments and call EconomyService.award here.
+      const payments = await this.payTouchedDays(tx, {
+        userId,
+        sessionId: paused.id,
+        pieces,
+      });
 
       const updatedSegments = await this.studyRepository.findSegmentsBySessionId(tx, paused.id);
       const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
@@ -509,18 +524,19 @@ export class StudyService {
         };
       }
 
+      let closedPieces: SegmentPiece[] = [];
       if (finalized.openSession.state === 'ACTIVE') {
         const openSegment = finalized.segments.find((s) => s.endedAt === null);
         if (!openSegment) {
           throw new Error('Active study session is missing an open segment');
         }
         // BR-015, AC-022: split closed segment at local midnights
-        const pieces = splitSegmentAtLocalMidnights(openSegment.startedAt, now, userTimezone);
+        closedPieces = splitSegmentAtLocalMidnights(openSegment.startedAt, now, userTimezone);
         await this.studyRepository.closeOpenSegmentWithPieces(tx, {
           openSegmentId: openSegment.id,
           sessionId: finalized.openSession.id,
           userId,
-          pieces,
+          pieces: closedPieces,
         });
       }
 
@@ -530,7 +546,11 @@ export class StudyService {
         'STOPPED',
         now,
       );
-      // TODO(S6): compute Day totals from study_segments/study_payments and call EconomyService.award here.
+      const payments = await this.payTouchedDays(tx, {
+        userId,
+        sessionId: stopped.id,
+        pieces: closedPieces,
+      });
 
       const updatedSegments = await this.studyRepository.findSegmentsBySessionId(tx, stopped.id);
       const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
@@ -746,7 +766,11 @@ export class StudyService {
           cutoff.targetState,
           cutoff.stoppedAt,
         );
-        // TODO(S6): compute Day totals from study_segments/study_payments and call EconomyService.award here.
+        await this.payTouchedDays(tx, {
+          userId: session.userId,
+          sessionId: session.id,
+          pieces,
+        });
         return true;
       });
 
@@ -756,6 +780,15 @@ export class StudyService {
     }
 
     return { finalizedCount };
+  }
+
+  /**
+   * Removes all study data for a Student inside UserService's account-deletion transaction
+   * (AC-024, ADR-001, ADR-005). Acquires the per-user lock so finalizeTimedOut() cannot race.
+   */
+  async deleteAllForUser(tx: Tx, userId: string): Promise<void> {
+    await this.studyRepository.acquireUserLock(tx, userId);
+    await this.studyRepository.deleteAllByUserId(tx, userId);
   }
 
   private async lazyFinalizeOpenSession(
@@ -819,7 +852,11 @@ export class StudyService {
         cutoff.targetState,
         cutoff.stoppedAt,
       );
-      // TODO(S6): compute Day totals from study_segments/study_payments and call EconomyService.award here.
+      const payments = await this.payTouchedDays(tx, {
+        userId,
+        sessionId: session.id,
+        pieces,
+      });
 
       if (cutoff.targetState === 'INTERRUPTED') {
         const closedSegments = await this.studyRepository.findSegmentsBySessionId(tx, session.id);
@@ -878,5 +915,78 @@ export class StudyService {
       finalizedReason: null,
       payments: [],
     };
+  }
+
+  /**
+   * Computes and pays incremental study Coins and Points for each local Day touched by closed
+   * segment piece(s) inside the caller's transaction (BR-015, ADR-002, ADR-003).
+   * Caller must already hold the per-user advisory lock and have closed the open segment(s).
+   */
+  private async payTouchedDays(
+    tx: Tx,
+    params: {
+      userId: string;
+      sessionId: string;
+      pieces: readonly SegmentPiece[];
+    },
+  ): Promise<PaymentSummaryItem[]> {
+    if (params.pieces.length === 0) {
+      return [];
+    }
+
+    const touchedDates = Array.from(new Set(params.pieces.map((p) => p.localDate)));
+    const eventNo = await this.studyRepository.countClosedSegmentsForSession(tx, params.sessionId);
+    if (eventNo <= 0) {
+      return [];
+    }
+
+    const payments: PaymentSummaryItem[] = [];
+
+    for (const localDate of touchedDates) {
+      const dayMinutesTotal = await this.studyRepository.sumClosedSegmentMinutesForDay(
+        tx,
+        params.userId,
+        localDate,
+      );
+      const coinsTotal = Math.floor(dayMinutesTotal / DOMAIN_CONFIG.STUDY_MINUTES_PER_COIN);
+      const pointsTotal = Math.floor(dayMinutesTotal / DOMAIN_CONFIG.STUDY_MINUTES_PER_POINT);
+
+      const paidSoFar = await this.studyRepository.getPaidSoFarForDay(tx, params.userId, localDate);
+      const coinsDiff = Math.max(0, coinsTotal - paidSoFar.coinsPaid);
+      const pointsDiff = Math.max(0, pointsTotal - paidSoFar.pointsPaid);
+
+      if (coinsDiff === 0 && pointsDiff === 0) {
+        continue;
+      }
+
+      const key = buildStudyAwardKey(params.userId, params.sessionId, eventNo, localDate);
+      const { applied } = await this.economyService.award(tx, {
+        userId: params.userId,
+        key,
+        points: pointsDiff,
+        coins: coinsDiff,
+        refType: 'STUDY',
+        refId: params.sessionId,
+      });
+
+      if (applied) {
+        await this.studyRepository.insertPaymentRow(tx, {
+          sessionId: params.sessionId,
+          userId: params.userId,
+          localDate,
+          eventNo,
+          dayMinutesTotal,
+          coinsPaid: coinsTotal,
+          pointsPaid: pointsTotal,
+        });
+        payments.push({
+          localDate,
+          coinsEarned: coinsDiff,
+          pointsEarned: pointsDiff,
+        });
+      }
+    }
+
+    return payments;
   }
 }

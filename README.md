@@ -140,6 +140,9 @@ npm run build
 npm start
 ```
 
+In development (`npm run dev`), open `http://localhost:5173` — port `3000` serves the last built bundle in `dist/client`.
+In production-like mode, `npm start` now runs `prestart` (`npm run build`) first so Express never serves a stale client bundle.
+
 ## Running the tests
 
 Tests run sequentially (`fileParallelism: false`) against the real local `studyplatform_test` PostgreSQL database, because the money, time and concurrency rules need real row locks and constraints. The test runner refuses to run if `TEST_DATABASE_URL` equals `DATABASE_URL` or if the database name does not end in `_test`.

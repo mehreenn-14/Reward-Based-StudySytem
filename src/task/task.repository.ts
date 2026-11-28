@@ -151,4 +151,26 @@ export class TaskRepository {
     const row = result.rows[0];
     return row ? mapRow(row) : null;
   }
+
+  async markCompleted(
+    tx: Tx,
+    taskId: string,
+    userId: string,
+  ): Promise<TaskRecord | null> {
+    const result = await tx.query<RawTaskRow>(
+      `UPDATE tasks
+       SET is_completed = true
+       WHERE id = $1
+         AND user_id = $2
+         AND is_completed = false
+       RETURNING ${SELECT_COLUMNS}`,
+      [taskId, userId],
+    );
+    const row = result.rows[0];
+    return row ? mapRow(row) : null;
+  }
+
+  async deleteAllByUserId(tx: Tx, userId: string): Promise<void> {
+    await tx.query(`DELETE FROM tasks WHERE user_id = $1`, [userId]);
+  }
 }

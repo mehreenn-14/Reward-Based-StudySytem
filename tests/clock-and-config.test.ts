@@ -32,6 +32,10 @@ describe('Clock and named configuration constants', () => {
     expect(DOMAIN_CONFIG.DISPLAY_NAME_MAX_LENGTH).toBe(20);
     expect(DOMAIN_CONFIG.REMINDER_MAX_SCHEDULES_PER_STUDENT).toBe(10);
     expect(DOMAIN_CONFIG.LEADERBOARD_TOP_ROWS).toBe(10);
+    expect(DOMAIN_CONFIG.LEADERBOARD_TICK_MS).toBe(1000);
+    expect(DOMAIN_CONFIG.LEADERBOARD_MAX_UPDATE_MS).toBe(5000);
+    expect(DOMAIN_CONFIG.LEADERBOARD_HEARTBEAT_MS).toBe(30000);
+    expect(DOMAIN_CONFIG.LEADERBOARD_MAX_CONNECTIONS).toBe(500);
     expect(DOMAIN_CONFIG.STUDY_CONFIRMATION_MINUTES).toBe(180);
     expect(DOMAIN_CONFIG.STUDY_CONFIRMATION_TIMEOUT_MINUTES).toBe(5);
     expect(DOMAIN_CONFIG.STUDY_HEARTBEAT_INTERVAL_SECONDS).toBe(60);
@@ -43,13 +47,19 @@ describe('Clock and named configuration constants', () => {
     expect(DOMAIN_CONFIG.REMINDER_LEASE_MINUTES).toBe(2);
     expect(DOMAIN_CONFIG.REMINDER_RETRY_BACKOFF_MINUTES).toEqual([1, 5, 30]);
     expect(DOMAIN_CONFIG.REMINDER_LATE_TOLERANCE_MINUTES).toBe(60);
+    expect(DOMAIN_CONFIG.REMINDER_WORKER_TICK_SECONDS).toBe(60);
+    expect(DOMAIN_CONFIG.REMINDER_WORKER_BATCH_SIZE).toBe(50);
+    expect(DOMAIN_CONFIG.BREVO_TIMEOUT_MS).toBe(15_000);
   });
 
-  it('getAppConfig defaults port to 3000 and authMode to supabase when unset', () => {
+  it('getAppConfig defaults port to 3000, authMode to supabase, and emailAdapter to console when unset', () => {
     const cfg = getAppConfig({});
     expect(cfg.port).toBe(3000);
     expect(cfg.authMode).toBe('supabase');
     expect(cfg.cookieSecure).toBe(false);
     expect(cfg.emailAdapter).toBe('console');
+    expect(cfg.brevoApiKey).toBeUndefined();
+    expect(cfg.brevoSenderEmail).toBeUndefined();
+    expect(cfg.brevoSenderName).toBe('Study Platform');
   });
 });

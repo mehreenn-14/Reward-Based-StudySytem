@@ -157,4 +157,24 @@ export class UserRepository {
     const row = result.rows[0];
     return row ? mapRow(row) : null;
   }
+
+  /**
+   * Anonymises the Student's profile row inside UserService.deleteAccount (AC-024, ADR-005).
+   * Clears email, display_name, and auth_subject and sets deleted_at while keeping the row
+   * so wallets and economy_transactions remain consistent without personal data.
+   */
+  async anonymiseProfile(tx: Tx, userId: string, deletedAt: Date): Promise<boolean> {
+    const result = await tx.query<{ id: string }>(
+      `UPDATE user_profiles
+       SET email = NULL,
+           display_name = NULL,
+           auth_subject = NULL,
+           deleted_at = $2
+       WHERE id = $1
+         AND deleted_at IS NULL
+       RETURNING id`,
+      [userId, deletedAt],
+    );
+    return result.rows.length > 0;
+  }
 }

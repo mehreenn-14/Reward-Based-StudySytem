@@ -30,6 +30,8 @@ interface FakeRecoveryRecord {
   used: boolean;
 }
 
+export type FakeDeleteUserHook = (authSubject: string) => void | Promise<void>;
+
 export interface FakeAuthGatewayOptions {
   clock?: Clock;
   issuer?: string;
@@ -57,6 +59,8 @@ export class FakeAuthGateway implements AuthGateway {
   private readonly refreshTokens = new Map<string, string>(); // refreshToken -> authSubject
   private readonly recoveryTokens = new Map<string, FakeRecoveryRecord>();
   private readonly lastRecoveryByEmail = new Map<string, { token: string; redirectTo: string }>();
+  readonly deletedSubjects: string[] = [];
+  private deleteUserHook: FakeDeleteUserHook | undefined;
 
   private constructor(
     privateKey: SigningKey,
@@ -184,6 +188,36 @@ export class FakeAuthGateway implements AuthGateway {
 
     record.used = true;
     account.password = input.newPassword;
+  }
+
+  /** Test helper to observe or inject failures when deleteUser is called. */
+  setDeleteUserHook(hook: FakeDeleteUserHook | undefined): void {
+    this.deleteUserHook = hook;
+  }
+
+  async deleteUser(authSubject: string): Promise<void> {
+    this.deletedSubjects.push(authSubject);
+    if (this.deleteUserHook) {
+      await this.deleteUserHook(authSubject);
+    }
+
+    const account = this.accountsBySubject.get(authSubject);
+    if (account) {
+      this.accountsBySubject.delete(authSubject);
+      this.accountsByEmail.delete(account.email);
+      this.lastRecoveryByEmail.delete(account.email);
+    }
+
+    for (const [token, sub] of this.refreshTokens.entries()) {
+      if (sub === authSubject) {
+        this.refreshTokens.delete(token);
+      }
+    }
+    for (const [token, rec] of this.recoveryTokens.entries()) {
+      if (rec.authSubject === authSubject) {
+        this.recoveryTokens.delete(token);
+      }
+    }
   }
 
   /** Test helper to inspect the latest issued recovery token for an email. */

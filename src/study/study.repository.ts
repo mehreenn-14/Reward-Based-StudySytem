@@ -10,6 +10,7 @@ export interface StudyPaymentRecord {
   userId: string;
   localDate: string;
   eventNo: number;
+  dayMinutesTotal: number;
   coinsPaid: number;
   pointsPaid: number;
 }
@@ -20,6 +21,7 @@ interface RawPaymentRow {
   user_id: string;
   local_date: string;
   event_no: number;
+  day_minutes_total: number;
   coins_paid: number;
   points_paid: number;
 }
@@ -31,6 +33,7 @@ function mapPaymentRow(row: RawPaymentRow): StudyPaymentRecord {
     userId: row.user_id,
     localDate: row.local_date,
     eventNo: row.event_no,
+    dayMinutesTotal: row.day_minutes_total,
     coinsPaid: row.coins_paid,
     pointsPaid: row.points_paid,
   };
@@ -377,35 +380,37 @@ export class StudyRepository {
   }
 
   /**
-   * Returns the next event_no to use for a new payment against this session.
-   * event_no is per-session, monotonically increasing; each pause/stop event gets one (BR-015).
+   * Derives a deterministic event_no from the session's persisted closed segments (ADR-002, BR-015).
+   * Strictly increases on every distinct close event and stays identical if the same session state
+   * is re-evaluated, so repeated requests never mint a new event_no.
    */
-  async getNextEventNo(tx: Tx, sessionId: string): Promise<number> {
-    const result = await tx.query<{ next_no: number }>(
-      `SELECT COALESCE(MAX(event_no), 0) + 1 AS next_no
-       FROM study_payments
-       WHERE session_id = $1`,
+  async countClosedSegmentsForSession(tx: Tx, sessionId: string): Promise<number> {
+    const result = await tx.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count
+       FROM study_segments
+       WHERE session_id = $1
+         AND ended_at IS NOT NULL`,
       [sessionId],
     );
-    return result.rows[0]?.next_no ?? 1;
+    return result.rows[0]?.count ?? 0;
   }
 
   /**
-   * Returns the most Coins and Points already paid for a given session/Day combination.
-   * Uses MAX because amounts only ever increase for a Day (BR-015, differential payment logic).
+   * Returns the highest cumulative Coins and Points already paid for this Student on a local Day
+   * across all sessions (BR-015, ADR-003).
    */
   async getPaidSoFarForDay(
     tx: Tx,
-    sessionId: string,
+    userId: string,
     localDate: string,
   ): Promise<{ coinsPaid: number; pointsPaid: number }> {
     const result = await tx.query<{ coins_paid: number; points_paid: number }>(
-      `SELECT COALESCE(MAX(coins_paid), 0)  AS coins_paid,
-              COALESCE(MAX(points_paid), 0) AS points_paid
+      `SELECT COALESCE(MAX(coins_paid), 0)::int  AS coins_paid,
+              COALESCE(MAX(points_paid), 0)::int AS points_paid
        FROM study_payments
-       WHERE session_id = $1
+       WHERE user_id = $1
          AND local_date = $2::date`,
-      [sessionId, localDate],
+      [userId, localDate],
     );
     const row = result.rows[0];
     return {
@@ -436,7 +441,8 @@ export class StudyRepository {
 
   /**
    * Inserts one study_payments row for a single Day within a payment event.
-   * UNIQUE(session_id, event_no, local_date) is the idempotency guard (ADR-002).
+   * Records cumulative Day totals (day_minutes_total, coins_paid, points_paid).
+   * UNIQUE(session_id, event_no, local_date) is the idempotency guard (ADR-002, ADR-003).
    */
   async insertPaymentRow(
     tx: Tx,
@@ -445,32 +451,32 @@ export class StudyRepository {
       userId: string;
       localDate: string;
       eventNo: number;
+      dayMinutesTotal: number;
       coinsPaid: number;
       pointsPaid: number;
     },
-  ): Promise<StudyPaymentRecord> {
+  ): Promise<StudyPaymentRecord | null> {
     const result = await tx.query<RawPaymentRow>(
       `INSERT INTO study_payments
-         (session_id, user_id, local_date, event_no, coins_paid, points_paid)
-       VALUES ($1, $2, $3::date, $4, $5, $6)
+         (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
+       VALUES ($1, $2, $3::date, $4, $5, $6, $7)
+       ON CONFLICT (session_id, event_no, local_date) DO NOTHING
        RETURNING
          id, session_id, user_id,
          to_char(local_date, 'YYYY-MM-DD') AS local_date,
-         event_no, coins_paid, points_paid`,
+         event_no, day_minutes_total, coins_paid, points_paid`,
       [
         params.sessionId,
         params.userId,
         params.localDate,
         params.eventNo,
+        params.dayMinutesTotal,
         params.coinsPaid,
         params.pointsPaid,
       ],
     );
     const row = result.rows[0];
-    if (!row) {
-      throw new Error('Failed to insert study_payments row');
-    }
-    return mapPaymentRow(row);
+    return row ? mapPaymentRow(row) : null;
   }
 
   async findTimedOutCandidates(cutoffBaseBefore: Date): Promise<TimedOutCandidateRecord[]> {

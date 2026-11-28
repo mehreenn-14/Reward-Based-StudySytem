@@ -12,6 +12,7 @@ import {
   updateStreakMinimum,
   type StreakData,
   type StudyInterruptedNotice,
+  type StudyPaymentSummaryItem,
   type StudyStateData,
 } from './api';
 import {
@@ -305,6 +306,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
   const [heartbeatWarning, setHeartbeatWarning] = useState<string | null>(null);
   const [interruptedNotice, setInterruptedNotice] = useState<StudyInterruptedNotice | null>(null);
   const [dayEndedMessage, setDayEndedMessage] = useState<string | null>(null);
+  const [earnedMessage, setEarnedMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string>('');
   const [streakData, setStreakData] = useState<StreakData | null>(null);
   const [streakLoading, setStreakLoading] = useState(true);
@@ -320,26 +322,37 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
       ? stateData.session
       : null;
 
-  const applyServerState = useCallback((next: StudyStateData, options?: { keepNotice?: boolean }) => {
-    const captureMs = Date.now();
-    setStateData(next);
-    setSyncedAtMs(captureMs);
-    setNowMs(captureMs);
-    setHeartbeatWarning(null);
-    confirmationTriggeredZeroRef.current = false;
+  const applyServerState = useCallback(
+    (next: StudyStateData, options?: { keepNotice?: boolean; refreshWallet?: boolean }) => {
+      const captureMs = Date.now();
+      setStateData(next);
+      setSyncedAtMs(captureMs);
+      setNowMs(captureMs);
+      setHeartbeatWarning(null);
+      confirmationTriggeredZeroRef.current = false;
 
-    if (next.interruptedNotice) {
-      setInterruptedNotice(next.interruptedNotice);
-    } else if (!options?.keepNotice) {
-      setInterruptedNotice(null);
-    }
+      if (next.interruptedNotice) {
+        setInterruptedNotice(next.interruptedNotice);
+      } else if (!options?.keepNotice) {
+        setInterruptedNotice(null);
+      }
 
-    if (next.dayEndedNotice) {
-      setDayEndedMessage(
-        'Your paused study session from an earlier day was closed. Start a new session whenever you are ready.',
-      );
-    }
-  }, []);
+      if (next.dayEndedNotice) {
+        setDayEndedMessage(
+          'Your paused study session from an earlier day was closed. Start a new session whenever you are ready.',
+        );
+      }
+
+      const earned = summarizeStudyPayments(next.payments);
+      if (earned) {
+        setEarnedMessage(formatEarnedMessage(earned));
+        void onStudyPaid?.();
+      } else if (options?.refreshWallet) {
+        void onStudyPaid?.();
+      }
+    },
+    [onStudyPaid],
+  );
 
   const syncFromServer = useCallback(
     async (options?: { announce?: string; keepNotice?: boolean }) => {
@@ -548,10 +561,11 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
   ) {
     setError(null);
     setDayEndedMessage(null);
+    setEarnedMessage(null);
     setSubmitting(true);
     try {
       const next = await action();
-      applyServerState(next);
+      applyServerState(next, { refreshWallet: options?.refreshWallet });
       setAnnouncement(successAnnouncement);
       if (options?.refreshStreakAfter) {
         void refreshStreak();
@@ -564,6 +578,7 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
         await syncFromServer({ keepNotice: true });
       } else if (err instanceof ApiError && err.code === 'CONFIRMATION_TOO_LATE') {
         setError(err.message);
+        void onStudyPaid?.();
         await syncFromServer({ keepNotice: true });
       } else if (err instanceof ApiError && err.code === 'SESSION_ALREADY_OPEN') {
         setError(err.message);
@@ -625,6 +640,20 @@ export function StudyPage({ userTimezone }: { userTimezone: string }) {
         >
           Your last session was interrupted. Time up to{' '}
           <strong>{formatLocalTime(interruptedNotice.endedAt, userTimezone)}</strong> was counted.
+        </div>
+      )}
+
+      {earnedMessage && (
+        <div
+          role="status"
+          style={{
+            ...cardStyle,
+            backgroundColor: '#f0fdf4',
+            borderColor: '#22c55e',
+            color: '#166534',
+          }}
+        >
+          {earnedMessage}
         </div>
       )}
 

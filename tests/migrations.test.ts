@@ -53,6 +53,9 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     const first = await runMigrations(pool);
     expect(first.applied).toContain('202611250000_baseline.sql');
     expect(first.applied).toContain('202611260000_create_tasks.sql');
+    expect(first.applied).toContain('202611261000_create_rewards.sql');
+    expect(first.applied).toContain('202611261100_create_long_term_goals.sql');
+    expect(first.applied).toContain('202611270000_create_reminders.sql');
     expect(first.applied).toContain('202611270000_study_sessions_and_segments.sql');
     expect(first.applied).toContain('202611280000_study_payments.sql');
     expect(first.applied).toContain('202611290000_streak_settings.sql');
@@ -62,6 +65,9 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(second.applied).toEqual([]);
     expect(second.skipped).toContain('202611250000_baseline.sql');
     expect(second.skipped).toContain('202611260000_create_tasks.sql');
+    expect(second.skipped).toContain('202611261000_create_rewards.sql');
+    expect(second.skipped).toContain('202611261100_create_long_term_goals.sql');
+    expect(second.skipped).toContain('202611270000_create_reminders.sql');
     expect(second.skipped).toContain('202611270000_study_sessions_and_segments.sql');
     expect(second.skipped).toContain('202611280000_study_payments.sql');
     expect(second.skipped).toContain('202611290000_streak_settings.sql');
@@ -75,11 +81,16 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     const names = tables.rows.map((r) => r.table_name);
     expect(names).toEqual([
       'economy_transactions',
+      'long_term_goals',
+      'reminder_schedules',
+      'rewards',
+      'scheduled_reminders',
       'schema_migrations',
       'streak_settings',
       'study_payments',
       'study_segments',
       'study_sessions',
+      'system_alerts',
       'tasks',
       'user_profiles',
       'wallets',

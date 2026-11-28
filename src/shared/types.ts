@@ -16,10 +16,11 @@ export interface Tx {
 
 /**
  * Authenticated request context populated by auth middleware (ADR-001).
- * Controllers pass userId and userTimezone into service methods as explicit parameters.
+ * Controllers pass userId, userTimezone, and userEmail into service methods as explicit parameters.
  */
 export interface RequestContext {
   userId: string;
   userTimezone: string;
+  userEmail: string | null;
   profileComplete: boolean;
 }
