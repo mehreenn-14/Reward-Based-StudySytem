@@ -36,7 +36,11 @@ function parsePayload(data: string): LeaderboardPayload {
   return { rows: parsed.rows };
 }
 
-export function LeaderboardPage() {
+export function LeaderboardPage({
+  currentDisplayName,
+}: {
+  currentDisplayName?: string | null;
+} = {}) {
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [status, setStatus] = useState('Connecting…');
   const [error, setError] = useState<string | null>(null);
@@ -110,29 +114,68 @@ export function LeaderboardPage() {
     };
   }, []);
 
+  const normalizedViewer = currentDisplayName?.trim().toLowerCase() ?? null;
+  const statusClass =
+    status === 'Live'
+      ? 'lb-status lb-status--live'
+      : status === 'Disconnected'
+        ? 'lb-status lb-status--error'
+        : 'lb-status lb-status--connecting';
+
   return (
-    <section aria-live="polite">
-      <h2>Leaderboard</h2>
-      <p>{status}</p>
-      {error && <p role="alert">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Rank</th>
-            <th scope="col">Student</th>
-            <th scope="col">Total Points</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.displayName}>
-              <td>{row.rank}</td>
-              <td>{row.displayName}</td>
-              <td>{row.totalPoints}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <section className="glass-panel page-panel leaderboard-panel" aria-live="polite">
+      <div className="page-panel__header">
+        <h2>Leaderboard</h2>
+        <span className={statusClass}>{status}</span>
+      </div>
+
+      {error && (
+        <p role="alert" className="feedback feedback--error">
+          {error}
+        </p>
+      )}
+
+      {rows.length === 0 ? (
+        <p className="state-box">
+          {status === 'Connecting…' ? 'Loading leaderboard...' : 'No students ranked yet.'}
+        </p>
+      ) : (
+        <ol className="lb-list">
+          {rows.map((row, index) => {
+            const isViewer =
+              normalizedViewer !== null && row.displayName.trim().toLowerCase() === normalizedViewer;
+            const isBelowTopTen = index === 10;
+            const isTopThree = row.rank >= 1 && row.rank <= 3;
+
+            return (
+              <li key={row.displayName} className="lb-item">
+                {isBelowTopTen && (
+                  <div className="lb-gap" aria-hidden="true">
+                    <span>•</span>
+                    <span>•</span>
+                    <span>•</span>
+                  </div>
+                )}
+                <div className={`lb-row${isViewer ? ' lb-row--self' : ''}`}>
+                  <span
+                    className={`lb-rank${isTopThree ? ' lb-rank--top' : ''}`}
+                    aria-label={`Rank ${row.rank}`}
+                  >
+                    {row.rank}
+                  </span>
+
+                  <div className="lb-name-wrap">
+                    <span className="lb-name">{row.displayName}</span>
+                    {isViewer && <span className="lb-you-badge">You</span>}
+                  </div>
+
+                  <span className="lb-points">{row.totalPoints} P</span>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </section>
   );
 }

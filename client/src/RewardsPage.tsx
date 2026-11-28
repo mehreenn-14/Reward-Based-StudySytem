@@ -25,19 +25,6 @@ function errorMessageOf(err: unknown): string {
   return 'Something went wrong';
 }
 
-const fieldStyle = {
-  display: 'block',
-  marginBottom: '0.75rem',
-} as const;
-
-const inputStyle = {
-  display: 'block',
-  width: '100%',
-  padding: '0.4rem',
-  marginTop: '0.25rem',
-  boxSizing: 'border-box',
-} as const;
-
 function parseCostInput(raw: string): number {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
@@ -100,17 +87,10 @@ function RewardRow({
   const actionsDisabled = busy || purchaseInFlight;
 
   return (
-    <li
-      style={{
-        border: '1px solid #d1d5db',
-        padding: '0.75rem',
-        marginBottom: '0.75rem',
-        listStyle: 'none',
-      }}
-    >
+    <li className="item-row store-row">
       {editing ? (
-        <form onSubmit={(e) => void handleSave(e)}>
-          <label style={fieldStyle}>
+        <form className="inline-edit-form" onSubmit={(e) => void handleSave(e)}>
+          <label className="field">
             Title (1–100 characters)
             <input
               type="text"
@@ -119,10 +99,10 @@ function RewardRow({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               disabled={busy}
-              style={inputStyle}
+              className="input"
             />
           </label>
-          <label style={fieldStyle}>
+          <label className="field">
             Cost (Coins, min {REWARD_MIN_COST_COINS})
             <input
               type="number"
@@ -132,34 +112,53 @@ function RewardRow({
               value={costText}
               onChange={(e) => setCostText(e.target.value)}
               disabled={busy}
-              style={inputStyle}
+              className="input"
             />
           </label>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button type="submit" disabled={busy}>
+          <div className="row-actions">
+            <button
+              type="submit"
+              disabled={busy}
+              className={`btn btn--primary btn--sm${busy ? ' btn--loading' : ''}`}
+            >
               {busy ? 'Saving...' : 'Save'}
             </button>
-            <button type="button" disabled={busy} onClick={handleCancelEdit}>
+            <button
+              type="button"
+              disabled={busy}
+              className="btn btn--soft btn--sm"
+              onClick={handleCancelEdit}
+            >
               Cancel
             </button>
           </div>
         </form>
       ) : (
         <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-            <strong>{reward.title}</strong>
-            <span>
-              <strong>{reward.cost}</strong> Coins
+          <div className="store-row__main">
+            <strong className="store-row__title">{reward.title}</strong>
+            <span className="cost-pill" aria-label={`${reward.cost} Coins`}>
+              -{reward.cost}
             </span>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem', alignItems: 'center' }}>
+          <div className="row-actions">
             {confirmingDelete ? (
               <>
-                <span>Delete this reward?</span>
-                <button type="button" disabled={actionsDisabled} onClick={() => void handleConfirmDelete()}>
+                <span className="row-confirm-text">Delete this reward?</span>
+                <button
+                  type="button"
+                  disabled={actionsDisabled}
+                  className={`btn btn--danger btn--sm${busy ? ' btn--loading' : ''}`}
+                  onClick={() => void handleConfirmDelete()}
+                >
                   {busy ? 'Deleting...' : 'Confirm delete'}
                 </button>
-                <button type="button" disabled={actionsDisabled} onClick={() => setConfirmingDelete(false)}>
+                <button
+                  type="button"
+                  disabled={actionsDisabled}
+                  className="btn btn--soft btn--sm"
+                  onClick={() => setConfirmingDelete(false)}
+                >
                   Cancel
                 </button>
               </>
@@ -168,6 +167,7 @@ function RewardRow({
                 <button
                   type="button"
                   disabled={actionsDisabled}
+                  className="btn btn--primary btn--sm"
                   onClick={() => onStartBuy(reward)}
                 >
                   Buy
@@ -175,6 +175,7 @@ function RewardRow({
                 <button
                   type="button"
                   disabled={actionsDisabled}
+                  className="btn btn--secondary btn--sm"
                   onClick={() => {
                     setConfirmingDelete(false);
                     setEditing(true);
@@ -185,6 +186,7 @@ function RewardRow({
                 <button
                   type="button"
                   disabled={actionsDisabled}
+                  className="btn btn--danger btn--sm"
                   onClick={() => setConfirmingDelete(true)}
                 >
                   Delete
@@ -314,87 +316,107 @@ export function RewardsPage({
   }
 
   return (
-    <section>
-      <h2>Reward Store</h2>
-      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-      {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
+    <section className="glass-panel page-panel store-panel">
+      <div className="page-panel__header">
+        <h2>Reward Store</h2>
+      </div>
+
+      {error && (
+        <p role="alert" className="feedback feedback--error">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="feedback feedback--success">
+          {notice}
+        </p>
+      )}
 
       {confirmState && (
         <div
+          className="modal-backdrop"
           role="dialog"
+          aria-modal="true"
           aria-label="Confirm reward purchase"
-          style={{
-            border: '2px solid #1d4ed8',
-            background: '#eff6ff',
-            padding: '0.85rem',
-            marginBottom: '1rem',
-            borderRadius: '4px',
-          }}
         >
-          <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600 }}>Confirm Purchase</p>
-          <p style={{ margin: '0 0 0.5rem 0' }}>
-            Buy <strong>{confirmState.reward.title}</strong> for{' '}
-            <strong>{confirmState.reward.cost}</strong> Coins?
-          </p>
-          {confirmState.error && (
-            <p role="alert" style={{ color: '#b91c1c', margin: '0 0 0.5rem 0' }}>
-              {confirmState.error}
-            </p>
-          )}
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button
-              type="button"
-              disabled={confirmState.inFlight}
-              onClick={() => void handleConfirmBuy()}
-            >
-              {confirmState.inFlight ? 'Buying...' : 'Confirm'}
-            </button>
-            <button
-              type="button"
-              disabled={confirmState.inFlight}
-              onClick={handleCancelBuy}
-            >
-              Cancel
-            </button>
+          <div className="modal-panel">
+            <div className="modal-panel__header">
+              <h3>Confirm Purchase</h3>
+            </div>
+            <div className="modal-panel__body">
+              <p>
+                Buy <strong>{confirmState.reward.title}</strong> for{' '}
+                <strong>{confirmState.reward.cost}</strong> Coins?
+              </p>
+              {confirmState.error && (
+                <p role="alert" className="feedback feedback--error">
+                  {confirmState.error}
+                </p>
+              )}
+              <div className="modal-panel__actions">
+                <button
+                  type="button"
+                  disabled={confirmState.inFlight}
+                  className={`btn btn--primary${confirmState.inFlight ? ' btn--loading' : ''}`}
+                  onClick={() => void handleConfirmBuy()}
+                >
+                  {confirmState.inFlight ? 'Buying...' : 'Confirm'}
+                </button>
+                <button
+                  type="button"
+                  disabled={confirmState.inFlight}
+                  className="btn btn--soft"
+                  onClick={handleCancelBuy}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      <form onSubmit={(e) => void handleCreate(e)} style={{ marginBottom: '1.5rem' }}>
-        <label style={fieldStyle}>
-          Title (1–100 characters)
-          <input
-            type="text"
-            required
-            maxLength={100}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            style={inputStyle}
-          />
-        </label>
-        <label style={fieldStyle}>
-          Cost (Coins, min {REWARD_MIN_COST_COINS})
-          <input
-            type="number"
-            required
-            min={REWARD_MIN_COST_COINS}
-            step={1}
-            value={costText}
-            onChange={(e) => setCostText(e.target.value)}
-            style={inputStyle}
-          />
-        </label>
-        <button type="submit" disabled={submitting}>
+      <form className="create-form" onSubmit={(e) => void handleCreate(e)}>
+        <div className="create-form__grid">
+          <label className="field">
+            Title (1–100 characters)
+            <input
+              type="text"
+              required
+              maxLength={100}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="input"
+            />
+          </label>
+          <label className="field">
+            Cost (Coins, min {REWARD_MIN_COST_COINS})
+            <input
+              type="number"
+              required
+              min={REWARD_MIN_COST_COINS}
+              step={1}
+              value={costText}
+              onChange={(e) => setCostText(e.target.value)}
+              className="input"
+            />
+          </label>
+        </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+        >
           {submitting ? 'Adding...' : 'Add Reward'}
         </button>
       </form>
 
       {loading ? (
-        <p>Loading rewards...</p>
+        <p className="state-box">Loading rewards...</p>
       ) : rewards.length === 0 ? (
-        <p>No rewards in your store yet.</p>
+        <p className="state-box">No rewards in your store yet.</p>
       ) : (
-        <ul style={{ padding: 0 }}>
+        <ul className="item-list store-list">
           {rewards.map((reward) => (
             <RewardRow
               key={reward.id}

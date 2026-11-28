@@ -834,7 +834,7 @@ function SignedInHomePage({
       ) : view === 'goals' ? (
         <GoalsPage />
       ) : view === 'leaderboard' ? (
-        <LeaderboardPage />
+        <LeaderboardPage currentDisplayName={profile.displayName} />
       ) : view === 'reminders' ? (
         <RemindersPage userTimezone={profile.userTimezone} userEmail={profile.email} />
       ) : (
