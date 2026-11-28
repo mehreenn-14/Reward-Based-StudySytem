@@ -642,6 +642,9 @@ function SignedInHomePage({
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <header className="topbar glass-dark">
         <div className="topbar__inner">
           <h1 className="topbar__brand">Quill Quest</h1>
@@ -862,7 +865,7 @@ function SignedInHomePage({
             </div>
           )}
 
-          <main className="app-main">
+          <main id="main-content" className="app-main">
             {view === 'home' ? (
               <div className="home-dashboard">
                 <HomeGoalsCluster onOpenGoals={() => navigateTo('goals')} />

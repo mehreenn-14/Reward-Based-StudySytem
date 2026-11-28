@@ -76,8 +76,9 @@
   --transition-fast: 150ms ease;
 
   /* Z-index layers */
-  --z-bg: -2;
-  --z-scrim: -1;
+  --z-bg: -10;
+  --z-scrim: -9;
+  --z-glass-layer: -1;
   --z-content: 1;
   --z-topbar: 100;
   --z-menu: 120;
