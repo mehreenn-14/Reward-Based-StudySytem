@@ -3,16 +3,21 @@ import {
   ApiError,
   changeTimezone,
   completeProfileSetup,
+  consumeReminderNotices,
   fetchMe,
+  fetchWallet,
   requestPasswordRecovery,
   signIn,
   signOut,
   signUp,
   updatePasswordWithRecovery,
   type ProfileData,
+  type ReminderFailureNoticeData,
+  type WalletBalancesData,
 } from './api';
 import { StudyPage } from './StudyPage';
 import { TasksPage } from './TasksPage';
+import { LeaderboardPage } from './LeaderboardPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
 type SignedInView = 'study' | 'tasks' | 'profile';
@@ -444,10 +449,42 @@ function SignedInHomePage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [failureNotices, setFailureNotices] = useState<ReminderFailureNoticeData[]>([]);
+  const [wallet, setWallet] = useState<WalletBalancesData | null>(null);
+
+  const refreshWallet = useCallback(async () => {
+    try {
+      const data = await fetchWallet();
+      setWallet(data);
+    } catch {
+      // Preserve last loaded balances if a background refresh fails
+    }
+  }, []);
 
   useEffect(() => {
     setTimezone(profile.userTimezone);
   }, [profile.userTimezone]);
+
+  useEffect(() => {
+    void refreshWallet();
+  }, [profile.id, refreshWallet]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let pending = noticeFetchCache.get(profile.id);
+    if (!pending) {
+      pending = consumeReminderNotices().catch(() => []);
+      noticeFetchCache.set(profile.id, pending);
+    }
+    void pending.then((items) => {
+      if (!cancelled && items.length > 0) {
+        setFailureNotices(items);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.id]);
 
   async function handleTimezoneChange(e: FormEvent) {
     e.preventDefault();
@@ -467,14 +504,39 @@ function SignedInHomePage({
 
   return (
     <main style={pageStyle}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>Study Platform</h1>
-        <button type="button" onClick={() => void onSignOut()}>
-          Sign Out
-        </button>
+      <header style={{ marginBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h1 style={{ marginBottom: '0.25rem' }}>Study Platform</h1>
+          <button type="button" onClick={() => void onSignOut()}>
+            Sign Out
+          </button>
+        </div>
+        <div
+          aria-label="Wallet balances"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+            fontSize: '0.9rem',
+            padding: '0.4rem 0.6rem',
+            background: '#f3f4f6',
+            border: '1px solid #e5e7eb',
+            borderRadius: '4px',
+          }}
+        >
+          <span>
+            Points: <strong>{wallet ? wallet.points : '—'}</strong>
+          </span>
+          <span>
+            Staked: <strong>{wallet ? wallet.stakedPoints : '—'}</strong>
+          </span>
+          <span>
+            Coins: <strong>{wallet ? wallet.coins : '—'}</strong>
+          </span>
+        </div>
       </header>
 
-      <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+      <nav style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
         <button
           type="button"
           onClick={() => setView('study')}
@@ -488,6 +550,34 @@ function SignedInHomePage({
           disabled={view === 'tasks'}
         >
           Tasks
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('rewards')}
+          disabled={view === 'rewards'}
+        >
+          Reward Store
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('goals')}
+          disabled={view === 'goals'}
+        >
+          Goals
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('leaderboard')}
+          disabled={view === 'leaderboard'}
+        >
+          Leaderboard
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('reminders')}
+          disabled={view === 'reminders'}
+        >
+          Reminders
         </button>
         <button
           type="button"
@@ -587,6 +677,7 @@ export function App() {
 
   async function handleSignOut() {
     await signOut();
+    noticeFetchCache.clear();
     setProfile(null);
   }
 

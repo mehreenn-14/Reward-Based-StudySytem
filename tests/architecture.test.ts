@@ -93,6 +93,20 @@ function extractSqlWrittenTables(source: string): string[] {
   return tables;
 }
 
+function extractSqlReferencedTables(source: string): string[] {
+  const cleaned = stripComments(source);
+  const refRe =
+    /\b(?:FROM|JOIN|INSERT\s+INTO|UPDATE(?:\s+ONLY)?|DELETE\s+FROM(?:\s+ONLY)?|TRUNCATE(?:\s+TABLE)?)\s+(?:public\.)?"?([a-z_][a-z0-9_]*)"?/gi;
+  const tables: string[] = [];
+  for (const match of cleaned.matchAll(refRe)) {
+    const table = match[1]?.toLowerCase();
+    if (table && ALL_DOMAIN_TABLES.has(table)) {
+      tables.push(table);
+    }
+  }
+  return tables;
+}
+
 function resolveRelativeTarget(fromFile: string, specifier: string): string | null {
   if (!specifier.startsWith('.')) {
     return null;
@@ -284,5 +298,371 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
         `import { createClient } from '@supabase/supabase-js';`,
       ),
     ).toHaveLength(1);
+  });
+
+  it('enforces TaskService dependency rules: may call only EconomyService via public index and never other disallowed services or economy internals (S3, ADR-001)', () => {
+    const taskServiceFile = path.join(SRC_ROOT, 'task', 'task.service.ts');
+
+    // Allowed: importing EconomyService through public economy/index.js
+    expect(
+      checkFileViolations(
+        taskServiceFile,
+        `import type { EconomyService } from '../economy/index.js';`,
+      ),
+    ).toEqual([]);
+
+    // Forbidden: importing Economy internals (stub, interface file, repository)
+    expect(
+      checkFileViolations(
+        taskServiceFile,
+        `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+      ),
+    ).toHaveLength(1);
+
+    // Forbidden: calling UserService, StudyService, RewardService, or ChallengeService
+    for (const forbidden of ['user', 'study', 'reward', 'challenge']) {
+      expect(
+        checkFileViolations(
+          taskServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Actual src/task/* files currently import only economy among all service modules
+    const taskFiles = collectTsFiles(path.join(SRC_ROOT, 'task'));
+    const importedServices = new Set<ServiceModule>();
+    for (const file of taskFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'task') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual(['economy']);
+  });
+
+  it('enforces RewardService dependency rules and exclusive rewards table ownership (S8, S9, ADR-001, ADR-002, FR-008, FR-013, BR-016)', () => {
+    const rewardServiceFile = path.join(SRC_ROOT, 'reward', 'reward.service.ts');
+
+    // Allowed: reward module importing EconomyService through public economy/index.js
+    expect(
+      checkFileViolations(
+        rewardServiceFile,
+        `import type { EconomyService } from '../economy/index.js';`,
+      ),
+    ).toEqual([]);
+
+    // Forbidden: reward module importing task, study, challenge, or user
+    for (const forbidden of ['task', 'study', 'challenge', 'user']) {
+      expect(
+        checkFileViolations(
+          rewardServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: importing economy internals (stub, service, repository) instead of public index
+    for (const internal of ['economy.stub.js', 'economy.service.js', 'economy.repository.js']) {
+      expect(
+        checkFileViolations(
+          rewardServiceFile,
+          `import { internalThing } from '../economy/${internal}';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: reward module writing to wallets or economy_transactions
+    expect(
+      checkFileViolations(
+        path.join(SRC_ROOT, 'reward', 'reward.repository.ts'),
+        `const sql = 'UPDATE wallets SET coins_balance = coins_balance - 10 WHERE user_id = $1';`,
+      ),
+    ).toHaveLength(1);
+    expect(
+      checkFileViolations(
+        path.join(SRC_ROOT, 'reward', 'reward.repository.ts'),
+        `const sql = 'INSERT INTO economy_transactions (user_id, kind) VALUES ($1, $2)';`,
+      ),
+    ).toHaveLength(1);
+
+    // Forbidden: any other service or presentation writing to the rewards table
+    for (const other of ['user', 'economy', 'task', 'study', 'challenge', 'reminder']) {
+      const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+      expect(
+        checkFileViolations(badFile, `const sql = 'DELETE FROM rewards WHERE id = $1';`),
+      ).toHaveLength(1);
+    }
+    const badController = path.join(SRC_ROOT, 'presentation', 'controllers', 'reward.controller.ts');
+    expect(
+      checkFileViolations(badController, `const sql = 'INSERT INTO rewards (title) VALUES ($1)';`),
+    ).toHaveLength(1);
+
+    // Actual src/reward/* files import only economy (via public index) among all service modules,
+    // and never reference wallets or economy_transactions in SQL
+    const rewardFiles = collectTsFiles(path.join(SRC_ROOT, 'reward'));
+    expect(rewardFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of rewardFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'reward') {
+          importedServices.add(targetArea);
+        }
+      }
+      const referencedTables = extractSqlReferencedTables(content);
+      expect(referencedTables).not.toContain('wallets');
+      expect(referencedTables).not.toContain('economy_transactions');
+    }
+    expect(Array.from(importedServices)).toEqual(['economy']);
+
+    // Only src/reward may touch (read or write) the rewards table anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonRewardTouchers: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'reward') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      if (extractSqlReferencedTables(content).includes('rewards')) {
+        nonRewardTouchers.push(path.relative(SRC_ROOT, file).replace(/\\/g, '/'));
+      }
+    }
+    expect(nonRewardTouchers).toEqual([]);
+
+    // Sanity check that extractSqlReferencedTables detects reads and writes of rewards
+    expect(extractSqlReferencedTables(`SELECT id FROM rewards WHERE user_id = $1`)).toEqual([
+      'rewards',
+    ]);
+    expect(extractSqlReferencedTables(`UPDATE rewards SET cost = 20 WHERE id = $1`)).toEqual([
+      'rewards',
+    ]);
+
+    // Composition root wires PgEconomyService into createRewardService
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('createRewardService({ pool, economyService })');
+  });
+
+  it('enforces exclusive long_term_goals ownership and zero Economy imports for goals (S10, ADR-001, FR-014, AC-017)', () => {
+    // Forbidden: any other service or presentation writing to long_term_goals
+    for (const other of ['user', 'economy', 'task', 'study', 'challenge', 'reminder']) {
+      const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+      expect(
+        checkFileViolations(badFile, `const sql = 'DELETE FROM long_term_goals WHERE id = $1';`),
+      ).toHaveLength(1);
+    }
+    const badController = path.join(SRC_ROOT, 'presentation', 'controllers', 'goal.controller.ts');
+    expect(
+      checkFileViolations(
+        badController,
+        `const sql = 'INSERT INTO long_term_goals (user_id, text) VALUES ($1, $2)';`,
+      ),
+    ).toHaveLength(1);
+
+    // Goal repository specifically never imports economy or any other service module
+    const goalRepoFile = path.join(SRC_ROOT, 'reward', 'goal.repository.ts');
+    const goalRepoContent = fs.readFileSync(goalRepoFile, 'utf8');
+    for (const spec of extractImportSpecifiers(goalRepoContent)) {
+      const target = resolveRelativeTarget(goalRepoFile, spec);
+      if (!target) continue;
+      const targetArea = topLevelAreaOf(target);
+      expect(isServiceModule(targetArea) && targetArea !== 'reward').toBe(false);
+    }
+
+    // Only src/reward may touch (read or write) long_term_goals anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonRewardTouchers: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'reward') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      if (extractSqlReferencedTables(content).includes('long_term_goals')) {
+        nonRewardTouchers.push(path.relative(SRC_ROOT, file).replace(/\\/g, '/'));
+      }
+    }
+    expect(nonRewardTouchers).toEqual([]);
+
+    // Sanity check that extractSqlReferencedTables detects reads and writes of long_term_goals
+    expect(
+      extractSqlReferencedTables(`SELECT id FROM long_term_goals WHERE user_id = $1`),
+    ).toEqual(['long_term_goals']);
+    expect(
+      extractSqlReferencedTables(`UPDATE long_term_goals SET text = $1 WHERE id = $2`),
+    ).toEqual(['long_term_goals']);
+  });
+
+  it('enforces ReminderService boundaries: only ReminderService uses EmailService and only src/reminder touches reminder tables (S13, ADR-001, ADR-005)', () => {
+    const reminderTables = ['reminder_schedules', 'scheduled_reminders', 'system_alerts'] as const;
+
+    // Forbidden: reminder module importing any other service module
+    const reminderServiceFile = path.join(SRC_ROOT, 'reminder', 'reminder.service.ts');
+    for (const forbidden of ['user', 'economy', 'task', 'study', 'reward', 'challenge']) {
+      expect(
+        checkFileViolations(
+          reminderServiceFile,
+          `import { something } from '../${forbidden}/index.js';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: any other service or presentation writing to reminder tables
+    for (const table of reminderTables) {
+      for (const other of ['user', 'economy', 'task', 'study', 'reward', 'challenge']) {
+        const badFile = path.join(SRC_ROOT, other, `${other}.repository.ts`);
+        expect(
+          checkFileViolations(badFile, `const sql = 'INSERT INTO ${table} (id) VALUES ($1)';`),
+        ).toHaveLength(1);
+      }
+      const badController = path.join(
+        SRC_ROOT,
+        'presentation',
+        'controllers',
+        'reminder.controller.ts',
+      );
+      expect(
+        checkFileViolations(badController, `const sql = 'DELETE FROM ${table} WHERE id = $1';`),
+      ).toHaveLength(1);
+    }
+
+    // Actual src/reminder/* files import zero other service modules
+    const reminderFiles = collectTsFiles(path.join(SRC_ROOT, 'reminder'));
+    expect(reminderFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of reminderFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'reminder') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual([]);
+
+    // Only src/reminder may touch (read or write) reminder_schedules, scheduled_reminders, or system_alerts anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonReminderTableTouchers: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'reminder') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      const referenced = extractSqlReferencedTables(content);
+      for (const table of reminderTables) {
+        if (referenced.includes(table)) {
+          nonReminderTableTouchers.push(`${path.relative(SRC_ROOT, file).replace(/\\/g, '/')}:${table}`);
+        }
+      }
+    }
+    expect(nonReminderTableTouchers).toEqual([]);
+
+    // Only src/reminder (plus composition root src/index.ts wiring adapter choice) may reference EmailService or Brevo API
+    const nonReminderEmailUsers: string[] = [];
+    for (const file of allSrcFiles) {
+      const rel = path.relative(SRC_ROOT, file).replace(/\\/g, '/');
+      if (topLevelAreaOf(file) === 'reminder' || rel === 'index.ts') {
+        continue;
+      }
+      const content = stripComments(fs.readFileSync(file, 'utf8'));
+      if (/\b(?:EmailService|BrevoEmailService|ConsoleEmailService|EmailSendError)\b|api\.brevo\.com/.test(content)) {
+        nonReminderEmailUsers.push(rel);
+      }
+    }
+    expect(nonReminderEmailUsers).toEqual([]);
+
+    // Reminder worker in presentation never imports repositories, data-access, pg, or email adapters
+    const workerFile = path.join(SRC_ROOT, 'presentation', 'workers', 'reminder.worker.ts');
+    const workerContent = fs.readFileSync(workerFile, 'utf8');
+    expect(checkFileViolations(workerFile, workerContent)).toEqual([]);
+    expect(extractSqlReferencedTables(workerContent)).toEqual([]);
+  });
+
+  it('enforces EconomyService leaf boundary, exclusive wallet/ledger write ownership, wallet controller isolation, and PgEconomyService wiring in src/index.ts (S4, ADR-001, ADR-002)', () => {
+    // src/economy/* imports zero other service modules (it is a leaf)
+    const economyFiles = collectTsFiles(path.join(SRC_ROOT, 'economy'));
+    expect(economyFiles.length).toBeGreaterThan(0);
+    const importedServices = new Set<ServiceModule>();
+    for (const file of economyFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const spec of extractImportSpecifiers(content)) {
+        const target = resolveRelativeTarget(file, spec);
+        if (!target) continue;
+        const targetArea = topLevelAreaOf(target);
+        if (isServiceModule(targetArea) && targetArea !== 'economy') {
+          importedServices.add(targetArea);
+        }
+      }
+    }
+    expect(Array.from(importedServices)).toEqual([]);
+
+    // Only src/economy may write wallets or economy_transactions anywhere in src/
+    const allSrcFiles = collectTsFiles(SRC_ROOT);
+    const nonEconomyWriters: string[] = [];
+    for (const file of allSrcFiles) {
+      if (topLevelAreaOf(file) === 'economy') {
+        continue;
+      }
+      const content = fs.readFileSync(file, 'utf8');
+      for (const table of extractSqlWrittenTables(content)) {
+        if (table === 'wallets' || table === 'economy_transactions') {
+          nonEconomyWriters.push(`${path.relative(SRC_ROOT, file).replace(/\\/g, '/')}:${table}`);
+        }
+      }
+    }
+    expect(nonEconomyWriters).toEqual([]);
+
+    // Wallet controller obeys presentation rules and contains no SQL
+    const walletControllerFile = path.join(
+      SRC_ROOT,
+      'presentation',
+      'controllers',
+      'wallet.controller.ts',
+    );
+    const walletControllerContent = fs.readFileSync(walletControllerFile, 'utf8');
+    expect(checkFileViolations(walletControllerFile, walletControllerContent)).toEqual([]);
+    expect(extractSqlReferencedTables(walletControllerContent)).toEqual([]);
+
+    // Running application entry point wires PgEconomyService (no stub, no TODO(S4))
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('PgEconomyService');
+    expect(indexContent).not.toContain('InMemoryEconomyService');
+    expect(indexContent).not.toContain('TODO(S4)');
+  });
+
+  it('enforces S11 leaderboard presentation isolation, read-only user_profiles exception, and broadcaster wiring in src/index.ts (S11, ADR-001, ADR-004)', () => {
+    // Leaderboard controller and SSE broadcaster obey presentation rules and contain no SQL
+    for (const relPath of [
+      path.join('presentation', 'controllers', 'leaderboard.controller.ts'),
+      path.join('presentation', 'sse', 'leaderboard-broadcaster.ts'),
+    ]) {
+      const fullPath = path.join(SRC_ROOT, relPath);
+      const content = fs.readFileSync(fullPath, 'utf8');
+      expect(checkFileViolations(fullPath, content)).toEqual([]);
+      expect(extractSqlReferencedTables(content)).toEqual([]);
+    }
+
+    // EconomyService's ADR-001/ADR-004 exception is strictly read-only on user_profiles (no writes anywhere in src/economy)
+    const economyFiles = collectTsFiles(path.join(SRC_ROOT, 'economy'));
+    for (const file of economyFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      expect(extractSqlWrittenTables(content)).not.toContain('user_profiles');
+    }
+
+    // Running application wires LeaderboardBroadcaster with PgEconomyService and keeps real ReminderService
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('LeaderboardBroadcaster');
+    expect(indexContent).toContain('leaderboardBroadcaster: broadcaster');
+    expect(indexContent).not.toContain('NoopReminderService');
   });
 });

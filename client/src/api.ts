@@ -7,6 +7,13 @@ export interface ProfileData {
   timezoneChangedAt: string | null;
 }
 
+export interface WalletBalancesData {
+  points: number;
+  stakedPoints: number;
+  totalPoints: number;
+  coins: number;
+}
+
 export type TaskPriority = 'HIGH' | 'MEDIUM' | 'LOW';
 export type TaskStatus = 'Completed' | 'Pending' | 'Overdue';
 
@@ -18,6 +25,46 @@ export interface TaskData {
   isCompleted: boolean;
   status: TaskStatus;
   createdAt: string;
+}
+
+export interface RewardData {
+  id: string;
+  title: string;
+  cost: number;
+  createdAt: string;
+}
+
+export interface BuyRewardResultData {
+  status: 'PURCHASED';
+  requestId: string;
+}
+
+export interface GoalData {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
+export type ReminderKind = 'ONE_OFF' | 'DAILY';
+
+export interface ReminderScheduleData {
+  id: string;
+  kind: ReminderKind;
+  localDate: string | null;
+  localTime: string;
+  timezone: string;
+  message: string;
+  active: boolean;
+  nextDueAt: string | null;
+  createdAt: string;
+}
+
+export interface ReminderFailureNoticeData {
+  id: string;
+  scheduleId: string;
+  message: string;
+  dueAt: string;
+  lastError: string | null;
 }
 
 export class ApiError extends Error {
@@ -50,7 +97,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 async function jsonRequest<T>(
   url: string,
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   body?: unknown,
 ): Promise<T> {
   const init: RequestInit = {
@@ -129,6 +176,10 @@ export function completeProfileSetup(
 
 export function changeTimezone(timezone: string): Promise<ProfileData> {
   return jsonRequest('/api/profile/timezone', 'PATCH', { timezone });
+}
+
+export function fetchWallet(): Promise<WalletBalancesData> {
+  return jsonRequest('/api/wallet', 'GET');
 }
 
 export async function fetchTasks(): Promise<TaskData[]> {

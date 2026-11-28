@@ -1,9 +1,21 @@
 import path from 'node:path';
 import { checkDatabaseHealth, createPool } from './data-access/db.js';
-import { InMemoryEconomyService } from './economy/index.js';
+import {
+  PgEconomyService,
+  type EconomyService,
+  type PointsChangedHandler,
+} from './economy/index.js';
 import { createApp } from './presentation/app.js';
 import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.js';
-import { NoopReminderService } from './reminder/index.js';
+import { LeaderboardBroadcaster } from './presentation/sse/leaderboard-broadcaster.js';
+import { startReminderWorker } from './presentation/workers/reminder.worker.js';
+import {
+  BrevoEmailService,
+  ConsoleEmailService,
+  createReminderService,
+  type EmailService,
+} from './reminder/index.js';
+import { createRewardService } from './reward/index.js';
 import { SystemClock } from './shared/clock.js';
 import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
 import { createStudyService } from './study/index.js';
@@ -57,17 +69,24 @@ const app = createApp({
   authMode: config.authMode,
   cookieSecure: config.cookieSecure,
   userService,
+  economyService,
   taskService,
   studyService,
   jwtVerifier,
+  leaderboardBroadcaster: broadcaster,
+  clock,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });
+
+const reminderWorker = startReminderWorker(reminderService);
 
 const server = app.listen(config.port, () => {
   console.log(`Server listening on http://localhost:${config.port}`);
 });
 
 async function shutdown(): Promise<void> {
+  broadcaster?.shutdown();
+  reminderWorker.stop();
   server.close(async () => {
     await pool.end();
     process.exit(0);

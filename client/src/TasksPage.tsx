@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   ApiError,
+  completeTask,
   createTask,
   fetchTasks,
   updateTaskPriority,
   updateTaskTargetDate,
   type TaskData,
   type TaskPriority,
+  type TaskStatus,
 } from './api';
 
 const PRIORITIES: readonly TaskPriority[] = ['HIGH', 'MEDIUM', 'LOW'];
+
+const STATUS_BADGE_STYLES: Record<TaskStatus, { background: string; color: string }> = {
+  Pending: { background: '#dbeafe', color: '#1d4ed8' },
+  Overdue: { background: '#fee2e2', color: '#b91c1c' },
+  Completed: { background: '#dcfce7', color: '#15803d' },
+};
 
 function getTodayInTimezone(timeZone: string): string {
   try {
@@ -58,10 +66,12 @@ function TaskRow({
   task,
   onSavePriority,
   onSaveTargetDate,
+  onComplete,
 }: {
   task: TaskData;
   onSavePriority: (taskId: string, priority: TaskPriority) => Promise<void>;
   onSaveTargetDate: (taskId: string, targetDate: string) => Promise<void>;
+  onComplete: (taskId: string) => Promise<void>;
 }) {
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
   const [targetDate, setTargetDate] = useState(task.targetDate);
@@ -93,6 +103,17 @@ function TaskRow({
     }
   }
 
+  async function handleComplete() {
+    setSaving(true);
+    try {
+      await onComplete(task.id);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const badgeColors = STATUS_BADGE_STYLES[task.status];
+
   return (
     <li
       style={{
@@ -102,57 +123,89 @@ function TaskRow({
         listStyle: 'none',
       }}
     >
-      <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
         <strong>{task.title}</strong>
+        <span
+          style={{
+            fontSize: '0.8rem',
+            fontWeight: 600,
+            padding: '0.15rem 0.5rem',
+            borderRadius: '9999px',
+            backgroundColor: badgeColors.background,
+            color: badgeColors.color,
+          }}
+        >
+          {task.status}
+        </span>
       </div>
       <div style={{ fontSize: '0.9rem', margin: '0.25rem 0 0.5rem' }}>
         Date: <strong>{task.targetDate}</strong> | Priority: <strong>{task.priority}</strong>
       </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-        <label>
-          Priority:{' '}
-          <select
-            value={priority}
-            onChange={(e) => setPriority(e.target.value as TaskPriority)}
+      {!task.isCompleted && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+          <button
+            type="button"
             disabled={saving}
+            onClick={() => void handleComplete()}
           >
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          disabled={saving || priority === task.priority}
-          onClick={() => void handlePrioritySave()}
-        >
-          Save priority
-        </button>
+            {saving ? 'Working...' : 'Complete'}
+          </button>
 
-        <label>
-          Target date:{' '}
-          <input
-            type="date"
-            value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
-            disabled={saving}
-          />
-        </label>
-        <button
-          type="button"
-          disabled={saving || targetDate === task.targetDate || !targetDate}
-          onClick={() => void handleDateSave()}
-        >
-          Save date
-        </button>
-      </div>
+          {task.status === 'Pending' && (
+            <>
+              <label>
+                Priority:{' '}
+                <select
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                  disabled={saving}
+                >
+                  {PRIORITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={saving || priority === task.priority}
+                onClick={() => void handlePrioritySave()}
+              >
+                Save priority
+              </button>
+            </>
+          )}
+
+          <label>
+            Target date:{' '}
+            <input
+              type="date"
+              value={targetDate}
+              onChange={(e) => setTargetDate(e.target.value)}
+              disabled={saving}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={saving || targetDate === task.targetDate || !targetDate}
+            onClick={() => void handleDateSave()}
+          >
+            Save date
+          </button>
+        </div>
+      )}
     </li>
   );
 }
 
-export function TasksPage({ userTimezone }: { userTimezone: string }) {
+export function TasksPage({
+  userTimezone,
+  onTaskCompleted,
+}: {
+  userTimezone: string;
+  onTaskCompleted?: () => Promise<void> | void;
+}) {
   const [tasks, setTasks] = useState<TaskData[]>([]);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
@@ -207,6 +260,16 @@ export function TasksPage({ userTimezone }: { userTimezone: string }) {
     try {
       await updateTaskTargetDate(taskId, nextDate);
       await loadTasks();
+    } catch (err) {
+      setError(errorMessageOf(err));
+    }
+  }
+
+  async function handleComplete(taskId: string) {
+    setError(null);
+    try {
+      await completeTask(taskId);
+      await Promise.all([loadTasks(), Promise.resolve(onTaskCompleted?.())]);
     } catch (err) {
       setError(errorMessageOf(err));
     }
@@ -270,6 +333,7 @@ export function TasksPage({ userTimezone }: { userTimezone: string }) {
               task={task}
               onSavePriority={handleSavePriority}
               onSaveTargetDate={handleSaveTargetDate}
+              onComplete={handleComplete}
             />
           ))}
         </ul>

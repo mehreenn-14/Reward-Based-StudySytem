@@ -71,6 +71,10 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     const names = tables.rows.map((r) => r.table_name);
     expect(names).toEqual([
       'economy_transactions',
+      'long_term_goals',
+      'reminder_schedules',
+      'rewards',
+      'scheduled_reminders',
       'schema_migrations',
       'study_segments',
       'study_sessions',
