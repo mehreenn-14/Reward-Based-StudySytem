@@ -6,6 +6,7 @@ import { createJoseJwksVerifier } from './presentation/middleware/jwt-verifier.j
 import { NoopReminderService } from './reminder/index.js';
 import { SystemClock } from './shared/clock.js';
 import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
+import { createStudyService } from './study/index.js';
 import { createTaskService } from './task/index.js';
 import { createUserService, SupabaseAuthGateway } from './user/index.js';
 
@@ -18,6 +19,7 @@ const clock = new SystemClock();
 const economyService = new InMemoryEconomyService(clock);
 const reminderService = new NoopReminderService();
 const taskService = createTaskService({ pool, clock });
+const studyService = createStudyService({ pool, clock });
 
 let userService;
 let jwtVerifier;
@@ -56,6 +58,7 @@ const app = createApp({
   cookieSecure: config.cookieSecure,
   userService,
   taskService,
+  studyService,
   jwtVerifier,
   clientDistDir: path.resolve(process.cwd(), 'dist/client'),
 });

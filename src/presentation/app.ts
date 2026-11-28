@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type Router } from 'express';
 import type { AuthMode } from '../shared/config.js';
+import type { StudyService } from '../study/index.js';
 import type { TaskService } from '../task/index.js';
 import type { UserService } from '../user/index.js';
 import { createAuthRouter } from './controllers/auth.controller.js';
@@ -10,6 +11,7 @@ import {
   type HealthChecker,
 } from './controllers/health.controller.js';
 import { createProfileRouter } from './controllers/profile.controller.js';
+import { createStudyRouter } from './controllers/study.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
 import {
@@ -26,6 +28,7 @@ export interface AppDependencies {
   cookieSecure?: boolean;
   userService?: UserService;
   taskService?: TaskService;
+  studyService?: StudyService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -59,6 +62,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.taskService) {
     apiRouter.use('/tasks', createTaskRouter(deps.taskService));
+  }
+
+  if (deps.studyService) {
+    apiRouter.use('/study', createStudyRouter(deps.studyService));
   }
 
   if (deps.mountApiRoutes) {

@@ -11,10 +11,11 @@ import {
   updatePasswordWithRecovery,
   type ProfileData,
 } from './api';
+import { StudyPage } from './StudyPage';
 import { TasksPage } from './TasksPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
-type SignedInView = 'tasks' | 'profile';
+type SignedInView = 'study' | 'tasks' | 'profile';
 
 interface RecoveryLinkParams {
   recoveryToken?: string;
@@ -438,7 +439,7 @@ function SignedInHomePage({
   onUpdated: (updated: ProfileData) => void;
   onSignOut: () => Promise<void>;
 }) {
-  const [view, setView] = useState<SignedInView>('tasks');
+  const [view, setView] = useState<SignedInView>('study');
   const [timezone, setTimezone] = useState(profile.userTimezone);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -476,6 +477,13 @@ function SignedInHomePage({
       <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <button
           type="button"
+          onClick={() => setView('study')}
+          disabled={view === 'study'}
+        >
+          Study
+        </button>
+        <button
+          type="button"
           onClick={() => setView('tasks')}
           disabled={view === 'tasks'}
         >
@@ -490,7 +498,9 @@ function SignedInHomePage({
         </button>
       </nav>
 
-      {view === 'tasks' ? (
+      {view === 'study' ? (
+        <StudyPage userTimezone={profile.userTimezone} />
+      ) : view === 'tasks' ? (
         <TasksPage userTimezone={profile.userTimezone} />
       ) : (
         <>

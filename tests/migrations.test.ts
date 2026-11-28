@@ -53,12 +53,14 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     const first = await runMigrations(pool);
     expect(first.applied).toContain('202611250000_baseline.sql');
     expect(first.applied).toContain('202611260000_create_tasks.sql');
+    expect(first.applied).toContain('202611270000_study_sessions_and_segments.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
     expect(second.applied).toEqual([]);
     expect(second.skipped).toContain('202611250000_baseline.sql');
     expect(second.skipped).toContain('202611260000_create_tasks.sql');
+    expect(second.skipped).toContain('202611270000_study_sessions_and_segments.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -70,6 +72,8 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(names).toEqual([
       'economy_transactions',
       'schema_migrations',
+      'study_segments',
+      'study_sessions',
       'tasks',
       'user_profiles',
       'wallets',
@@ -255,6 +259,80 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       expect(idx.rows).toHaveLength(1);
       expect(idx.rows[0]?.indexdef).toMatch(/\(user_id, target_date\)/);
       expect(idx.rows[0]?.indexdef).toMatch(/WHERE \(is_completed = false\)/);
+    });
+
+    it('enforces study_sessions and study_segments constraints and partial unique indexes (FR-004, BR-019, ADR-003)', async () => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-study1') RETURNING id`,
+      );
+      const userId = rows[0]!.id;
+
+      // Invalid state rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
+           VALUES ($1, 'INVALID', 'UTC', now(), now())`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // One ACTIVE session allowed
+      const s1 = await pool.query<{ id: string }>(
+        `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
+         VALUES ($1, 'ACTIVE', 'Asia/Karachi', now(), now())
+         RETURNING id`,
+        [userId],
+      );
+      const sessionId = s1.rows[0]!.id;
+
+      // Second ACTIVE or PAUSED session for same user rejected by partial unique index
+      await expect(
+        pool.query(
+          `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
+           VALUES ($1, 'PAUSED', 'Asia/Karachi', now(), now())`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+
+      // One open segment allowed; second open segment for same session rejected
+      await pool.query(
+        `INSERT INTO study_segments (session_id, user_id, local_date, started_at)
+         VALUES ($1, $2, '2026-11-27', now())`,
+        [sessionId, userId],
+      );
+      await expect(
+        pool.query(
+          `INSERT INTO study_segments (session_id, user_id, local_date, started_at)
+           VALUES ($1, $2, '2026-11-27', now())`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+
+      // Negative segment minutes rejected by CHECK
+      await expect(
+        pool.query(
+          `INSERT INTO study_segments (session_id, user_id, local_date, started_at, ended_at, minutes)
+           VALUES ($1, $2, '2026-11-27', now(), now(), -1)`,
+          [sessionId, userId],
+        ),
+      ).rejects.toThrow();
+
+      // Required indexes exist
+      const idxs = await pool.query<{ indexname: string }>(
+        `SELECT indexname
+         FROM pg_indexes
+         WHERE indexname IN (
+           'study_sessions_one_open_per_user_idx',
+           'study_segments_one_open_per_session_idx',
+           'study_segments_user_local_date_idx'
+         )
+         ORDER BY indexname`,
+      );
+      expect(idxs.rows.map((r) => r.indexname)).toEqual([
+        'study_segments_one_open_per_session_idx',
+        'study_segments_user_local_date_idx',
+        'study_sessions_one_open_per_user_idx',
+      ]);
     });
   });
 });

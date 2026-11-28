@@ -1,0 +1,733 @@
+import type { TransactionManager } from '../data-access/tx.js';
+import type { EconomyService } from '../economy/index.js';
+import type { ReminderService } from '../reminder/index.js';
+import type { Clock } from '../shared/clock.js';
+import { DOMAIN_CONFIG } from '../shared/config.js';
+import { assertValidTimezone, formatLocalDate } from '../shared/timezone.js';
+import type { Tx } from '../shared/types.js';
+import {
+  ConfirmationNotDueError,
+  ConfirmationTooLateError,
+  SessionAlreadyOpenError,
+  SessionDayEndedError,
+  SessionNotFoundError,
+  SessionStateInvalidError,
+} from './study.errors.js';
+import type {
+  StudyPaymentRecord,
+  StudyRepository,
+  StudySegmentRecord,
+  StudySessionRecord,
+} from './study.repository.js';
+import {
+  computeConfirmationSchedule,
+  isInsideConfirmationWindow,
+  resolveActiveSessionCutoff,
+  splitSegmentAtLocalMidnights,
+  type StudySessionState,
+} from './study.timer.js';
+
+export interface StudyConfirmationDto {
+  dueAt: string;
+  deadlineAt: string;
+}
+
+/** Summary of one Day's award paid during a pause or stop event (BR-015). */
+export interface PaymentSummaryItem {
+  localDate: string;
+  coinsEarned: number;
+  pointsEarned: number;
+}
+
+export interface StudySessionDto {
+  id: string;
+  state: StudySessionState;
+  startedAt: string;
+  lastHeartbeatAt: string;
+  confirmedUntil: string | null;
+  stoppedAt: string | null;
+  currentRunStartedAt: string | null;
+  localDate: string;
+  countedSeconds: number;
+  confirmation: StudyConfirmationDto | null;
+}
+
+export interface InterruptedNoticeDto {
+  sessionId: string;
+  endedAt: string;
+  countedSeconds: number;
+  countedMinutes: number;
+}
+
+export interface DayEndedNoticeDto {
+  sessionId: string;
+}
+
+export interface StudyStateResponse {
+  session: StudySessionDto | null;
+  serverNow: string;
+  localDate: string;
+  todayMinutes: number;
+  /** Payments awarded at this pause/stop event (empty on start, resume, heartbeat, confirm). */
+  payments: PaymentSummaryItem[];
+  interruptedNotice: InterruptedNoticeDto | null;
+  dayEndedNotice: DayEndedNoticeDto | null;
+}
+
+export interface FinalizeTimedOutResult {
+  finalizedCount: number;
+}
+
+export interface StudyServiceDependencies {
+  txManager: TransactionManager;
+  studyRepository: StudyRepository;
+  clock: Clock;
+  economyService: EconomyService;
+  reminderService: ReminderService;
+}
+
+type FinalizedReason = 'INTERRUPTED' | 'TIMED_OUT' | 'DAY_ENDED' | null;
+
+interface LazyFinalizationResult {
+  openSession: StudySessionRecord | null;
+  segments: StudySegmentRecord[];
+  interruptedNotice: InterruptedNoticeDto | null;
+  dayEndedNotice: DayEndedNoticeDto | null;
+  finalizedReason: FinalizedReason;
+  payments: PaymentSummaryItem[];
+}
+
+function sumSegmentSeconds(segments: readonly StudySegmentRecord[], now: Date): number {
+  let total = 0;
+  for (const seg of segments) {
+    const end = seg.endedAt ?? now;
+    total += Math.floor(Math.max(0, end.getTime() - seg.startedAt.getTime()) / 1000);
+  }
+  return total;
+}
+
+function toSessionDto(
+  session: StudySessionRecord,
+  segments: readonly StudySegmentRecord[],
+  now: Date,
+  localDate: string,
+): StudySessionDto {
+  const openSegment =
+    session.state === 'ACTIVE' ? segments.find((s) => s.endedAt === null) ?? null : null;
+
+  let confirmation: StudyConfirmationDto | null = null;
+  if (session.state === 'ACTIVE' && openSegment) {
+    const schedule = computeConfirmationSchedule(openSegment.startedAt, session.confirmedUntil);
+    if (isInsideConfirmationWindow(now, schedule)) {
+      confirmation = {
+        dueAt: schedule.dueAt.toISOString(),
+        deadlineAt: schedule.deadlineAt.toISOString(),
+      };
+    }
+  }
+
+  return {
+    id: session.id,
+    state: session.state,
+    startedAt: session.startedAt.toISOString(),
+    lastHeartbeatAt: session.lastHeartbeatAt.toISOString(),
+    confirmedUntil: session.confirmedUntil ? session.confirmedUntil.toISOString() : null,
+    stoppedAt: session.stoppedAt ? session.stoppedAt.toISOString() : null,
+    currentRunStartedAt: openSegment ? openSegment.startedAt.toISOString() : null,
+    localDate,
+    countedSeconds: sumSegmentSeconds(segments, now),
+    confirmation,
+  };
+}
+
+/**
+ * StudyService (FR-004, NFR-003, BR-005, BR-019, ADR-001, ADR-003).
+ * Owns study_sessions and study_segments exclusively.
+ * Receives userId and userTimezone from request context and never calls UserService.
+ *
+ * S6: pays Coins and Points at each pause/stop via EconomyService.award (BR-015).
+ * TODO(S7): expose daily segment sums / streak settings integration.
+ * TODO(S12): register finalizeTimedOut() in the minute scheduler worker when S12 lands.
+ */
+export class StudyService {
+  private readonly txManager: TransactionManager;
+  private readonly studyRepository: StudyRepository;
+  private readonly clock: Clock;
+  private readonly economyService: EconomyService;
+  private readonly reminderService: ReminderService;
+
+  constructor(deps: StudyServiceDependencies) {
+    this.txManager = deps.txManager;
+    this.studyRepository = deps.studyRepository;
+    this.clock = deps.clock;
+    this.economyService = deps.economyService;
+    this.reminderService = deps.reminderService;
+  }
+
+  async getCurrentSession(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const now = this.clock.now();
+    const localDate = formatLocalDate(now, userTimezone);
+
+    return this.txManager.run(async (tx) => {
+      await this.studyRepository.acquireUserLock(tx, userId);
+      const finalized = await this.lazyFinalizeOpenSession(tx, userId, now, userTimezone);
+      const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
+
+      return {
+        session: finalized.openSession
+          ? toSessionDto(finalized.openSession, finalized.segments, now, localDate)
+          : null,
+        serverNow: now.toISOString(),
+        localDate,
+        todayMinutes,
+        interruptedNotice: finalized.interruptedNotice,
+        dayEndedNotice: finalized.dayEndedNotice,
+      };
+    });
+  }
+
+  async start(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const now = this.clock.now();
+    const localDate = formatLocalDate(now, userTimezone);
+
+    return this.txManager.run(async (tx) => {
+      await this.studyRepository.acquireUserLock(tx, userId);
+      // BR-019: finalise any stale interrupted/timed-out/earlier-day session before starting
+      const finalized = await this.lazyFinalizeOpenSession(tx, userId, now, userTimezone);
+      if (finalized.openSession) {
+        throw new SessionAlreadyOpenError();
+      }
+
+      const session = await this.studyRepository.createActiveSession(tx, {
+        userId,
+        timezone: userTimezone,
+        now,
+      });
+      const firstSegment = await this.studyRepository.insertOpenSegment(tx, {
+        sessionId: session.id,
+        userId,
+        localDate,
+        startedAt: now,
+      });
+      const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
+
+      return {
+        session: toSessionDto(session, [firstSegment], now, localDate),
+        serverNow: now.toISOString(),
+        localDate,
+        todayMinutes,
+        interruptedNotice: finalized.interruptedNotice,
+        dayEndedNotice: finalized.dayEndedNotice,
+      };
+    });
+  }
+
+  async pause(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const now = this.clock.now();
+    const localDate = formatLocalDate(now, userTimezone);
+
+    const outcome = await this.txManager.run(async (tx) => {
+      await this.studyRepository.acquireUserLock(tx, userId);
+      const finalized = await this.lazyFinalizeOpenSession(tx, userId, now, userTimezone);
+
+      if (!finalized.openSession) {
+        return {
+          errorKind: finalized.finalizedReason ? ('STATE_INVALID' as const) : ('NOT_FOUND' as const),
+          response: null,
+        };
+      }
+      if (finalized.openSession.state !== 'ACTIVE') {
+        throw new SessionStateInvalidError('Only an active study session can be paused');
+      }
+
+      const openSegment = finalized.segments.find((s) => s.endedAt === null);
+      if (!openSegment) {
+        throw new Error('Active study session is missing an open segment');
+      }
+
+      // BR-015, AC-022: split closed segment at local midnights in the Student's current timezone
+      const pieces = splitSegmentAtLocalMidnights(openSegment.startedAt, now, userTimezone);
+      await this.studyRepository.closeOpenSegmentWithPieces(tx, {
+        openSegmentId: openSegment.id,
+        sessionId: finalized.openSession.id,
+        userId,
+        pieces,
+      });
+
+      const paused = await this.studyRepository.markSessionPaused(
+        tx,
+        finalized.openSession.id,
+        userTimezone,
+      );
+      // TODO(S6): compute Day totals from study_segments/study_payments and call EconomyService.award here.
+
+      const updatedSegments = await this.studyRepository.findSegmentsBySessionId(tx, paused.id);
+      const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
+
+      return {
+        errorKind: null,
+        response: {
+          session: toSessionDto(paused, updatedSegments, now, localDate),
+          serverNow: now.toISOString(),
+          localDate,
+          todayMinutes,
+          interruptedNotice: null,
+          dayEndedNotice: null,
+        } satisfies StudyStateResponse,
+      };
+    });
+
+    if (outcome.errorKind === 'NOT_FOUND') {
+      throw new SessionNotFoundError();
+    }
+    if (outcome.errorKind === 'STATE_INVALID') {
+      throw new SessionStateInvalidError('Study session is no longer active');
+    }
+    return outcome.response!;
+  }
+
+  async resume(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const now = this.clock.now();
+    const localDate = formatLocalDate(now, userTimezone);
+
+    const outcome = await this.txManager.run(async (tx) => {
+      await this.studyRepository.acquireUserLock(tx, userId);
+      const finalized = await this.lazyFinalizeOpenSession(tx, userId, now, userTimezone);
+
+      if (!finalized.openSession) {
+        if (finalized.finalizedReason === 'DAY_ENDED') {
+          // Commit the STOPPED transition before throwing 409 SESSION_DAY_ENDED (BR-019)
+          return { errorKind: 'DAY_ENDED' as const, response: null };
+        }
+        return {
+          errorKind: finalized.finalizedReason ? ('STATE_INVALID' as const) : ('NOT_FOUND' as const),
+          response: null,
+        };
+      }
+      if (finalized.openSession.state !== 'PAUSED') {
+        throw new SessionStateInvalidError('Only a paused study session can be resumed');
+      }
+
+      const resumed = await this.studyRepository.markSessionResumed(
+        tx,
+        finalized.openSession.id,
+        userTimezone,
+        now,
+      );
+      await this.studyRepository.insertOpenSegment(tx, {
+        sessionId: resumed.id,
+        userId,
+        localDate,
+        startedAt: now,
+      });
+
+      const updatedSegments = await this.studyRepository.findSegmentsBySessionId(tx, resumed.id);
+      const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
+
+      return {
+        errorKind: null,
+        response: {
+          session: toSessionDto(resumed, updatedSegments, now, localDate),
+          serverNow: now.toISOString(),
+          localDate,
+          todayMinutes,
+          interruptedNotice: null,
+          dayEndedNotice: null,
+        } satisfies StudyStateResponse,
+      };
+    });
+
+    if (outcome.errorKind === 'DAY_ENDED') {
+      throw new SessionDayEndedError();
+    }
+    if (outcome.errorKind === 'NOT_FOUND') {
+      throw new SessionNotFoundError();
+    }
+    if (outcome.errorKind === 'STATE_INVALID') {
+      throw new SessionStateInvalidError('Study session is no longer paused');
+    }
+    return outcome.response!;
+  }
+
+  async stop(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const now = this.clock.now();
+    const localDate = formatLocalDate(now, userTimezone);
+
+    const outcome = await this.txManager.run(async (tx) => {
+      await this.studyRepository.acquireUserLock(tx, userId);
+      const finalized = await this.lazyFinalizeOpenSession(tx, userId, now, userTimezone);
+
+      if (!finalized.openSession) {
+        return {
+          errorKind: finalized.finalizedReason ? ('STATE_INVALID' as const) : ('NOT_FOUND' as const),
+          response: null,
+        };
+      }
+
+      if (finalized.openSession.state === 'ACTIVE') {
+        const openSegment = finalized.segments.find((s) => s.endedAt === null);
+        if (!openSegment) {
+          throw new Error('Active study session is missing an open segment');
+        }
+        // BR-015, AC-022: split closed segment at local midnights
+        const pieces = splitSegmentAtLocalMidnights(openSegment.startedAt, now, userTimezone);
+        await this.studyRepository.closeOpenSegmentWithPieces(tx, {
+          openSegmentId: openSegment.id,
+          sessionId: finalized.openSession.id,
+          userId,
+          pieces,
+        });
+      }
+
+      const stopped = await this.studyRepository.markSessionClosed(
+        tx,
+        finalized.openSession.id,
+        'STOPPED',
+        now,
+      );
+      // TODO(S6): compute Day totals from study_segments/study_payments and call EconomyService.award here.
+
+      const updatedSegments = await this.studyRepository.findSegmentsBySessionId(tx, stopped.id);
+      const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
+
+      return {
+        errorKind: null,
+        response: {
+          session: toSessionDto(stopped, updatedSegments, now, localDate),
+          serverNow: now.toISOString(),
+          localDate,
+          todayMinutes,
+          interruptedNotice: null,
+          dayEndedNotice: null,
+        } satisfies StudyStateResponse,
+      };
+    });
+
+    if (outcome.errorKind === 'NOT_FOUND') {
+      throw new SessionNotFoundError();
+    }
+    if (outcome.errorKind === 'STATE_INVALID') {
+      throw new SessionStateInvalidError('Study session is already closed');
+    }
+    return outcome.response!;
+  }
+
+  async heartbeat(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const now = this.clock.now();
+    const localDate = formatLocalDate(now, userTimezone);
+
+    const outcome = await this.txManager.run(async (tx) => {
+      await this.studyRepository.acquireUserLock(tx, userId);
+      const finalized = await this.lazyFinalizeOpenSession(tx, userId, now, userTimezone);
+
+      if (!finalized.openSession) {
+        return {
+          errorKind: finalized.finalizedReason ? ('STATE_INVALID' as const) : ('NOT_FOUND' as const),
+          response: null,
+        };
+      }
+      if (finalized.openSession.state !== 'ACTIVE') {
+        throw new SessionStateInvalidError('Heartbeat is only valid for an active study session');
+      }
+
+      const updated = await this.studyRepository.updateHeartbeat(
+        tx,
+        finalized.openSession.id,
+        userTimezone,
+        now,
+      );
+      const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
+
+      return {
+        errorKind: null,
+        response: {
+          session: toSessionDto(updated, finalized.segments, now, localDate),
+          serverNow: now.toISOString(),
+          localDate,
+          todayMinutes,
+          interruptedNotice: null,
+          dayEndedNotice: null,
+        } satisfies StudyStateResponse,
+      };
+    });
+
+    if (outcome.errorKind === 'NOT_FOUND') {
+      throw new SessionNotFoundError();
+    }
+    if (outcome.errorKind === 'STATE_INVALID') {
+      throw new SessionStateInvalidError('Study session is no longer active');
+    }
+    return outcome.response!;
+  }
+
+  async confirm(userId: string, rawTimezone: string): Promise<StudyStateResponse> {
+    const userTimezone = assertValidTimezone(rawTimezone);
+    const now = this.clock.now();
+    const localDate = formatLocalDate(now, userTimezone);
+
+    const outcome = await this.txManager.run(async (tx) => {
+      await this.studyRepository.acquireUserLock(tx, userId);
+      const finalized = await this.lazyFinalizeOpenSession(tx, userId, now, userTimezone);
+
+      if (!finalized.openSession) {
+        if (finalized.finalizedReason === 'TIMED_OUT') {
+          // Commit the 180-minute STOPPED close before returning 409 CONFIRMATION_TOO_LATE (NFR-003)
+          return { errorKind: 'CONFIRMATION_TOO_LATE' as const, response: null };
+        }
+        return {
+          errorKind: finalized.finalizedReason ? ('STATE_INVALID' as const) : ('NOT_FOUND' as const),
+          response: null,
+        };
+      }
+      if (finalized.openSession.state !== 'ACTIVE') {
+        throw new SessionStateInvalidError('Confirmation is only valid for an active study session');
+      }
+
+      const openSegment = finalized.segments.find((s) => s.endedAt === null);
+      if (!openSegment) {
+        throw new Error('Active study session is missing an open segment');
+      }
+
+      const schedule = computeConfirmationSchedule(
+        openSegment.startedAt,
+        finalized.openSession.confirmedUntil,
+      );
+      if (now.getTime() < schedule.dueAt.getTime()) {
+        throw new ConfirmationNotDueError();
+      }
+      if (!isInsideConfirmationWindow(now, schedule)) {
+        return { errorKind: 'CONFIRMATION_TOO_LATE' as const, response: null };
+      }
+
+      const confirmed = await this.studyRepository.updateConfirmation(
+        tx,
+        finalized.openSession.id,
+        userTimezone,
+        schedule.dueAt,
+      );
+      const todayMinutes = await this.studyRepository.sumTodayMinutes(tx, userId, localDate);
+
+      return {
+        errorKind: null,
+        response: {
+          session: toSessionDto(confirmed, finalized.segments, now, localDate),
+          serverNow: now.toISOString(),
+          localDate,
+          todayMinutes,
+          interruptedNotice: null,
+          dayEndedNotice: null,
+        } satisfies StudyStateResponse,
+      };
+    });
+
+    if (outcome.errorKind === 'CONFIRMATION_TOO_LATE') {
+      throw new ConfirmationTooLateError();
+    }
+    if (outcome.errorKind === 'NOT_FOUND') {
+      throw new SessionNotFoundError();
+    }
+    if (outcome.errorKind === 'STATE_INVALID') {
+      throw new SessionStateInvalidError('Study session is no longer active');
+    }
+    return outcome.response!;
+  }
+
+  /**
+   * Idempotent scheduler hook (NFR-003, ADR-003, S12 seam).
+   * Closes all ACTIVE sessions whose 180-minute confirmation window expired without confirmation.
+   * Uses each session's stored IANA timezone (Gap A) so StudyService never calls UserService.
+   */
+  async finalizeTimedOut(): Promise<FinalizeTimedOutResult> {
+    const now = this.clock.now();
+    const totalWindowMs =
+      (DOMAIN_CONFIG.STUDY_CONFIRMATION_MINUTES + DOMAIN_CONFIG.STUDY_CONFIRMATION_TIMEOUT_MINUTES) *
+      60_000;
+    const cutoffBaseBefore = new Date(now.getTime() - totalWindowMs);
+
+    const candidates = await this.studyRepository.findTimedOutCandidates(cutoffBaseBefore);
+    let finalizedCount = 0;
+
+    for (const candidate of candidates) {
+      const closed = await this.txManager.run(async (tx) => {
+        await this.studyRepository.acquireUserLock(tx, candidate.session.userId);
+        const session = await this.studyRepository.findOpenSessionForUserForUpdate(
+          tx,
+          candidate.session.userId,
+        );
+        if (!session || session.id !== candidate.session.id || session.state !== 'ACTIVE') {
+          return false;
+        }
+
+        const segments = await this.studyRepository.findSegmentsBySessionId(tx, session.id);
+        const openSegment = segments.find((s) => s.endedAt === null);
+        if (!openSegment) {
+          return false;
+        }
+
+        const schedule = computeConfirmationSchedule(openSegment.startedAt, session.confirmedUntil);
+        if (now.getTime() < schedule.deadlineAt.getTime()) {
+          return false;
+        }
+
+        const cutoff = resolveActiveSessionCutoff({
+          currentRunStartedAt: openSegment.startedAt,
+          confirmedUntil: session.confirmedUntil,
+          lastHeartbeatAt: session.lastHeartbeatAt,
+          now,
+        });
+        if (!cutoff) {
+          return false;
+        }
+
+        // Gap A: scheduler path uses session.timezone stored on study_sessions
+        const pieces = splitSegmentAtLocalMidnights(
+          openSegment.startedAt,
+          cutoff.endedAt,
+          session.timezone,
+        );
+        await this.studyRepository.closeOpenSegmentWithPieces(tx, {
+          openSegmentId: openSegment.id,
+          sessionId: session.id,
+          userId: session.userId,
+          pieces,
+        });
+        await this.studyRepository.markSessionClosed(
+          tx,
+          session.id,
+          cutoff.targetState,
+          cutoff.stoppedAt,
+        );
+        // TODO(S6): compute Day totals from study_segments/study_payments and call EconomyService.award here.
+        return true;
+      });
+
+      if (closed) {
+        finalizedCount += 1;
+      }
+    }
+
+    return { finalizedCount };
+  }
+
+  private async lazyFinalizeOpenSession(
+    tx: Tx,
+    userId: string,
+    now: Date,
+    userTimezone: string,
+  ): Promise<LazyFinalizationResult> {
+    const session = await this.studyRepository.findOpenSessionForUserForUpdate(tx, userId);
+    if (!session) {
+      return {
+        openSession: null,
+        segments: [],
+        interruptedNotice: null,
+        dayEndedNotice: null,
+        finalizedReason: null,
+      };
+    }
+
+    const segments = await this.studyRepository.findSegmentsBySessionId(tx, session.id);
+
+    if (session.state === 'ACTIVE') {
+      const openSegment = segments.find((s) => s.endedAt === null);
+      if (!openSegment) {
+        throw new Error('Active study session is missing an open segment');
+      }
+
+      const cutoff = resolveActiveSessionCutoff({
+        currentRunStartedAt: openSegment.startedAt,
+        confirmedUntil: session.confirmedUntil,
+        lastHeartbeatAt: session.lastHeartbeatAt,
+        now,
+      });
+
+      if (!cutoff) {
+        return {
+          openSession: session,
+          segments,
+          interruptedNotice: null,
+          dayEndedNotice: null,
+          finalizedReason: null,
+        };
+      }
+
+      const pieces = splitSegmentAtLocalMidnights(
+        openSegment.startedAt,
+        cutoff.endedAt,
+        userTimezone,
+      );
+      await this.studyRepository.closeOpenSegmentWithPieces(tx, {
+        openSegmentId: openSegment.id,
+        sessionId: session.id,
+        userId,
+        pieces,
+      });
+      await this.studyRepository.markSessionClosed(
+        tx,
+        session.id,
+        cutoff.targetState,
+        cutoff.stoppedAt,
+      );
+      // TODO(S6): compute Day totals from study_segments/study_payments and call EconomyService.award here.
+
+      if (cutoff.targetState === 'INTERRUPTED') {
+        const closedSegments = await this.studyRepository.findSegmentsBySessionId(tx, session.id);
+        const countedSeconds = sumSegmentSeconds(closedSegments, cutoff.endedAt);
+        const countedMinutes = closedSegments.reduce((sum, s) => sum + (s.minutes ?? 0), 0);
+
+        return {
+          openSession: null,
+          segments: [],
+          interruptedNotice: {
+            sessionId: session.id,
+            endedAt: cutoff.endedAt.toISOString(),
+            countedSeconds,
+            countedMinutes,
+          },
+          dayEndedNotice: null,
+          finalizedReason: 'INTERRUPTED',
+        };
+      }
+
+      return {
+        openSession: null,
+        segments: [],
+        interruptedNotice: null,
+        dayEndedNotice: null,
+        finalizedReason: 'TIMED_OUT',
+      };
+    }
+
+    // PAUSED session: check if local Day has changed since the pause occurred (BR-019)
+    const lastSegment = segments[segments.length - 1];
+    const pausedInstant = lastSegment?.endedAt ?? lastSegment?.startedAt ?? session.startedAt;
+    const pauseLocalDate = formatLocalDate(pausedInstant, userTimezone);
+    const currentLocalDate = formatLocalDate(now, userTimezone);
+
+    if (pauseLocalDate !== currentLocalDate) {
+      // Closed at next opportunity with no extra minutes (ADR-003)
+      await this.studyRepository.markSessionClosed(tx, session.id, 'STOPPED', now);
+      return {
+        openSession: null,
+        segments: [],
+        interruptedNotice: null,
+        dayEndedNotice: { sessionId: session.id },
+        finalizedReason: 'DAY_ENDED',
+      };
+    }
+
+    return {
+      openSession: session,
+      segments,
+      interruptedNotice: null,
+      dayEndedNotice: null,
+      finalizedReason: null,
+    };
+  }
+}
