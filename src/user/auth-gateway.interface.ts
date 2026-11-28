@@ -33,4 +33,5 @@ export interface AuthGateway {
   refreshSession(refreshToken: string): Promise<AuthTokens>;
   sendPasswordRecovery(email: string, redirectTo: string): Promise<void>;
   updatePasswordWithRecovery(input: UpdatePasswordInput): Promise<void>;
+  deleteUser(authSubject: string): Promise<void>;
 }

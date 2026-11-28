@@ -1,9 +1,13 @@
+import type { ChallengeAccountDeletion } from '../challenge/index.js';
 import type { TransactionManager } from '../data-access/tx.js';
 import type { EconomyService } from '../economy/index.js';
 import type { ReminderService } from '../reminder/index.js';
+import type { RewardService } from '../reward/index.js';
 import type { Clock } from '../shared/clock.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
-import { ProfileIncompleteError, ValidationError } from '../shared/errors.js';
+import { DomainError, ProfileIncompleteError, ValidationError } from '../shared/errors.js';
+import type { StudyService } from '../study/index.js';
+import type { TaskService } from '../task/index.js';
 import type {
   AuthGateway,
   AuthSignInResult,
@@ -39,6 +43,11 @@ export interface UserServiceDependencies {
   userRepository: UserRepository;
   economyService: EconomyService;
   reminderService: ReminderService;
+  taskService?: TaskService;
+  studyService?: StudyService;
+  rewardService?: RewardService;
+  challengeService?: ChallengeAccountDeletion;
+  onAccountDeleted?: () => void;
   authGateway: AuthGateway;
   clock: Clock;
   appBaseUrl: string;
@@ -91,6 +100,11 @@ export class UserService {
   private readonly userRepository: UserRepository;
   private readonly economyService: EconomyService;
   private readonly reminderService: ReminderService;
+  private readonly taskService: TaskService | undefined;
+  private readonly studyService: StudyService | undefined;
+  private readonly rewardService: RewardService | undefined;
+  private readonly challengeService: ChallengeAccountDeletion | undefined;
+  private readonly onAccountDeleted: (() => void) | undefined;
   private readonly authGateway: AuthGateway;
   private readonly clock: Clock;
   private readonly appBaseUrl: string;
@@ -100,6 +114,11 @@ export class UserService {
     this.userRepository = deps.userRepository;
     this.economyService = deps.economyService;
     this.reminderService = deps.reminderService;
+    this.taskService = deps.taskService;
+    this.studyService = deps.studyService;
+    this.rewardService = deps.rewardService;
+    this.challengeService = deps.challengeService;
+    this.onAccountDeleted = deps.onAccountDeleted;
     this.authGateway = deps.authGateway;
     this.clock = deps.clock;
     this.appBaseUrl = deps.appBaseUrl.replace(/\/+$/, '');
@@ -114,7 +133,9 @@ export class UserService {
       throw new ValidationError('Password is required');
     }
     // External call strictly outside any DB transaction (ADR-001, ADR-005)
-    return this.authGateway.signUp(trimmedEmail, password);
+    const result = await this.authGateway.signUp(trimmedEmail, password);
+    await this.provisionUser(result.authSubject, result.email);
+    return result;
   }
 
   async signIn(email: string, password: string): Promise<AuthSignInResult> {
@@ -122,7 +143,10 @@ export class UserService {
     if (trimmedEmail.length === 0 || password.length === 0) {
       throw new ValidationError('Email and password are required');
     }
-    return this.authGateway.signIn(trimmedEmail, password);
+    // External call strictly outside any DB transaction (ADR-001, ADR-005)
+    const result = await this.authGateway.signIn(trimmedEmail, password);
+    await this.provisionUser(result.authSubject, result.email);
+    return result;
   }
 
   async refreshSession(refreshToken: string): Promise<AuthTokens> {
@@ -176,6 +200,25 @@ export class UserService {
     });
 
     return toUserProfile(record);
+  }
+
+  /**
+   * Resolves an existing active (non-deleted) profile by auth_subject without auto-provisioning
+   * unknown subjects (AC-024, ADR-005). Because deleteAccount clears auth_subject to NULL,
+   * refusing to auto-create here guarantees an old unexpired JWT cookie returns 401 instead of
+   * resurrecting a deleted account. Still calls idempotent createWallet to cover pre-S4 profiles.
+   */
+  async getActiveByAuthSubject(authSubject: string): Promise<UserProfile | null> {
+    const record = await this.txManager.run(async (tx) => {
+      const existing = await this.userRepository.findByAuthSubject(authSubject, tx);
+      if (!existing || existing.deletedAt !== null) {
+        return null;
+      }
+      await this.economyService.createWallet(tx, existing.id);
+      return existing;
+    });
+
+    return record ? toUserProfile(record) : null;
   }
 
   async getProfile(userId: string): Promise<UserProfile> {
@@ -272,5 +315,78 @@ export class UserService {
     });
 
     return toUserProfile(updated);
+  }
+
+  /**
+   * Permanently deletes and anonymises a Student's account (AC-024, BR-010, ADR-001, ADR-002, ADR-004, ADR-005).
+   *
+   * Order inside ONE database transaction:
+   * 1. Lock user_profiles row FOR UPDATE; abort if missing or already deleted.
+   * 2. ChallengeService cancels open challenges and refunds wagers via EconomyService.
+   * 3. Each owning service deletes its own tables: TaskService, StudyService, RewardService, ReminderService.
+   * 4. Anonymise user_profiles (email, display_name, auth_subject -> NULL; deleted_at -> now).
+   *    Wallets and economy_transactions remain untouched for balance/audit integrity.
+   * 5. COMMIT (and notify leaderboard broadcaster via tx.afterCommit).
+   *
+   * Strictly after COMMIT (no transaction open):
+   * 6. Call AuthGateway.deleteUser(authSubject). If it fails, record a non-PII operator alert via
+   *    ReminderService.recordAlert; the database deletion stays committed.
+   */
+  async deleteAccount(userId: string): Promise<void> {
+    if (!this.taskService || !this.studyService || !this.rewardService || !this.challengeService) {
+      throw new Error(
+        'Account deletion dependencies (taskService, studyService, rewardService, challengeService) must be wired',
+      );
+    }
+
+    const taskService = this.taskService;
+    const studyService = this.studyService;
+    const rewardService = this.rewardService;
+    const challengeService = this.challengeService;
+    const now = this.clock.now();
+
+    const authSubject = await this.txManager.run(async (tx) => {
+      const current = await this.userRepository.findByIdForUpdate(tx, userId);
+      if (!current || current.deletedAt !== null) {
+        throw new UserNotFoundError();
+      }
+
+      await challengeService.cancelOpenChallengesForUser(tx, userId);
+      await taskService.deleteAllForUser(tx, userId);
+      await studyService.deleteAllForUser(tx, userId);
+      await rewardService.deleteAllForUser(tx, userId);
+      await this.reminderService.deleteAllForUser(tx, userId);
+
+      const anonymised = await this.userRepository.anonymiseProfile(tx, userId, now);
+      if (!anonymised) {
+        throw new UserNotFoundError();
+      }
+
+      if (this.onAccountDeleted) {
+        const notify = this.onAccountDeleted;
+        tx.afterCommit(() => {
+          notify();
+        });
+      }
+
+      return current.authSubject;
+    });
+
+    // External auth-provider call strictly AFTER COMMIT (outside any DB transaction; ADR-001, ADR-005).
+    if (authSubject !== null) {
+      try {
+        await this.authGateway.deleteUser(authSubject);
+      } catch (err) {
+        const errorCode = err instanceof DomainError ? err.code : 'UNKNOWN_ERROR';
+        try {
+          await this.reminderService.recordAlert('ACCOUNT_DELETION_PROVIDER_FAILED', {
+            userId,
+            errorCode,
+          });
+        } catch {
+          console.error('[UserService] Failed to record ACCOUNT_DELETION_PROVIDER_FAILED alert');
+        }
+      }
+    }
   }
 }
