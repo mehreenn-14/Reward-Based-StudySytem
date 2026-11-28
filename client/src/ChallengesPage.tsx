@@ -116,6 +116,19 @@ function stateLabel(displayState: ChallengeData['displayState']): string {
   }
 }
 
+function resultLabel(result: ChallengeData['result']): string | null {
+  switch (result) {
+    case 'WON':
+      return 'Won';
+    case 'LOST':
+      return 'Lost';
+    case 'TIE':
+      return 'Tie';
+    default:
+      return null;
+  }
+}
+
 export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
   const [challenges, setChallenges] = useState<ChallengeData[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -494,13 +507,17 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
               <p style={{ marginBottom: 0, color: '#4b5563' }}>No past challenges.</p>
             ) : (
               <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                {pastChallenges.map((c) => (
-                  <li key={c.id} style={{ padding: '0.5rem 0', borderTop: '1px solid #e5e7eb' }}>
-                    <strong>{opponentLabel(c.opponentId)}</strong> · {pluralizePoints(c.wager)} ·{' '}
-                    {stateLabel(c.displayState)} ·{' '}
-                    {formatLocalInstant(c.deadline, userTimezone)} ({formatUtcInstant(c.deadline)})
-                  </li>
-                ))}
+                {pastChallenges.map((c) => {
+                  const outcomeText = resultLabel(c.result);
+                  return (
+                    <li key={c.id} style={{ padding: '0.5rem 0', borderTop: '1px solid #e5e7eb' }}>
+                      <strong>{opponentLabel(c.opponentId)}</strong> · {pluralizePoints(c.wager)} ·{' '}
+                      {stateLabel(c.displayState)}
+                      {outcomeText ? ` (${outcomeText})` : ''} ·{' '}
+                      {formatLocalInstant(c.deadline, userTimezone)} ({formatUtcInstant(c.deadline)})
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

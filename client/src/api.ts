@@ -396,6 +396,8 @@ export type ChallengeState =
   | 'CANCELLED'
   | 'RESOLVED';
 
+export type ChallengeResult = 'WON' | 'LOST' | 'TIE' | null;
+
 export interface ChallengeData {
   id: string;
   role: 'sender' | 'recipient';
@@ -405,6 +407,7 @@ export interface ChallengeData {
   state: ChallengeState;
   displayState: ChallengeState;
   acceptedAt: string | null;
+  result?: ChallengeResult;
 }
 
 export interface StudentLookupData {
