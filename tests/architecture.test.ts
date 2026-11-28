@@ -346,8 +346,16 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(Array.from(importedServices)).toEqual(['economy']);
   });
 
-  it('enforces RewardService dependency rules and exclusive rewards table ownership (S8, ADR-001, FR-013, BR-016)', () => {
+  it('enforces RewardService dependency rules and exclusive rewards table ownership (S8, S9, ADR-001, ADR-002, FR-008, FR-013, BR-016)', () => {
     const rewardServiceFile = path.join(SRC_ROOT, 'reward', 'reward.service.ts');
+
+    // Allowed: reward module importing EconomyService through public economy/index.js
+    expect(
+      checkFileViolations(
+        rewardServiceFile,
+        `import type { EconomyService } from '../economy/index.js';`,
+      ),
+    ).toEqual([]);
 
     // Forbidden: reward module importing task, study, challenge, or user
     for (const forbidden of ['task', 'study', 'challenge', 'user']) {
@@ -359,11 +367,27 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
       ).toHaveLength(1);
     }
 
-    // Forbidden: importing economy internals instead of public index
+    // Forbidden: importing economy internals (stub, service, repository) instead of public index
+    for (const internal of ['economy.stub.js', 'economy.service.js', 'economy.repository.js']) {
+      expect(
+        checkFileViolations(
+          rewardServiceFile,
+          `import { internalThing } from '../economy/${internal}';`,
+        ),
+      ).toHaveLength(1);
+    }
+
+    // Forbidden: reward module writing to wallets or economy_transactions
     expect(
       checkFileViolations(
-        rewardServiceFile,
-        `import { InMemoryEconomyService } from '../economy/economy.stub.js';`,
+        path.join(SRC_ROOT, 'reward', 'reward.repository.ts'),
+        `const sql = 'UPDATE wallets SET coins_balance = coins_balance - 10 WHERE user_id = $1';`,
+      ),
+    ).toHaveLength(1);
+    expect(
+      checkFileViolations(
+        path.join(SRC_ROOT, 'reward', 'reward.repository.ts'),
+        `const sql = 'INSERT INTO economy_transactions (user_id, kind) VALUES ($1, $2)';`,
       ),
     ).toHaveLength(1);
 
@@ -379,7 +403,8 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
       checkFileViolations(badController, `const sql = 'INSERT INTO rewards (title) VALUES ($1)';`),
     ).toHaveLength(1);
 
-    // Actual src/reward/* files in S8/S10 import zero other service modules (no Economy calls until S9)
+    // Actual src/reward/* files import only economy (via public index) among all service modules,
+    // and never reference wallets or economy_transactions in SQL
     const rewardFiles = collectTsFiles(path.join(SRC_ROOT, 'reward'));
     expect(rewardFiles.length).toBeGreaterThan(0);
     const importedServices = new Set<ServiceModule>();
@@ -393,8 +418,11 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
           importedServices.add(targetArea);
         }
       }
+      const referencedTables = extractSqlReferencedTables(content);
+      expect(referencedTables).not.toContain('wallets');
+      expect(referencedTables).not.toContain('economy_transactions');
     }
-    expect(Array.from(importedServices)).toEqual([]);
+    expect(Array.from(importedServices)).toEqual(['economy']);
 
     // Only src/reward may touch (read or write) the rewards table anywhere in src/
     const allSrcFiles = collectTsFiles(SRC_ROOT);
@@ -417,6 +445,10 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(extractSqlReferencedTables(`UPDATE rewards SET cost = 20 WHERE id = $1`)).toEqual([
       'rewards',
     ]);
+
+    // Composition root wires PgEconomyService into createRewardService
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('createRewardService({ pool, economyService })');
   });
 
   it('enforces exclusive long_term_goals ownership and zero Economy imports for goals (S10, ADR-001, FR-014, AC-017)', () => {
