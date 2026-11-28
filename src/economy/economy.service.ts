@@ -1,11 +1,11 @@
 import type { Pool } from 'pg';
 import { withTransaction } from '../data-access/tx.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
-import { DomainError } from '../shared/errors.js';
 import { DOMAIN_CONFIG } from '../shared/config.js';
 import type { Tx } from '../shared/types.js';
 import {
   InsufficientCoins,
+  InsufficientPoints,
   InvalidEconomyAmount,
   WalletNotFound,
   type AppliedResult,
@@ -21,8 +21,10 @@ import {
   type WalletBalances,
 } from './economy.interface.js';
 import {
+  adjustWalletPointsAndReserved,
   creditWallet,
   debitCoins,
+  insertEscrowLedgerRow,
   insertLedgerRow,
   insertWallet,
   ledgerKeyExists,
@@ -32,6 +34,7 @@ import {
   resetWalletPoints,
   selectSkippedResetWalletIds,
   selectWalletBalances,
+  sumEarnedAwardPoints,
   type LockedWallet,
 } from './economy.repository.js';
 
@@ -67,14 +70,6 @@ function assertKey(key: string): void {
   if (typeof key !== 'string' || key.trim() === '') {
     throw new InvalidEconomyAmount('key must be a non-empty string');
   }
-}
-
-function notImplemented(method: string, slice: string): DomainError {
-  return new DomainError(
-    'NOT_IMPLEMENTED',
-    `EconomyService.${method} is not implemented yet (${slice})`,
-    501,
-  );
 }
 
 /**
@@ -207,22 +202,142 @@ export class PgEconomyService implements EconomyService {
     return ledgerKeyExists(tx, key);
   }
 
-  // Not part of S4. Escrow and settlement arrive with the Economy side of S14a/S14b,
-  // and earnedPoints with S14b.
-  async escrow(_tx: Tx, _challenge: ChallengeEscrowInput): Promise<void> {
-    throw notImplemented('escrow', 'S14a');
+  /**
+   * Reserves `challenge.wager` from both Students' wallets inside the caller's transaction (ADR-002).
+   * Locks both wallets in user_id ASC order to prevent deadlocks, applies guarded reset if stale,
+   * and writes two ESCROW_HOLD rows. Throws InsufficientPoints if either wallet lacks `wager`.
+   */
+  async escrow(tx: Tx, challenge: ChallengeEscrowInput): Promise<void> {
+    assertWholeNumber(challenge.wager, 'wager', 1);
+    const now = this.clock.now();
+    const [firstId, secondId] =
+      challenge.senderId < challenge.recipientId
+        ? [challenge.senderId, challenge.recipientId]
+        : [challenge.recipientId, challenge.senderId];
+
+    // Lock in deterministic user_id ASC order to avoid deadlocks with concurrent accepts/settlements.
+    const first = await this.lockAndResetIfStale(tx, firstId, now);
+    const second =
+      secondId === firstId ? first : await this.lockAndResetIfStale(tx, secondId, now);
+
+    const firstAvailable = first.resetClearedPoints > 0 ? 0 : first.wallet.pointsBalance;
+    const secondAvailable = second.resetClearedPoints > 0 ? 0 : second.wallet.pointsBalance;
+
+    if (firstAvailable < challenge.wager || secondAvailable < challenge.wager) {
+      throw new InsufficientPoints();
+    }
+
+    for (const userId of [challenge.senderId, challenge.recipientId]) {
+      await adjustWalletPointsAndReserved(tx, userId, -challenge.wager, challenge.wager);
+      await insertEscrowLedgerRow(tx, {
+        userId,
+        kind: 'ESCROW_HOLD',
+        pointsDelta: -challenge.wager,
+        reservedDelta: challenge.wager,
+        refType: 'CHALLENGE',
+        refId: challenge.challengeId,
+        createdAt: now,
+      });
+    }
+
+    for (const [uid, cleared] of [
+      [firstId, first.resetClearedPoints],
+      [secondId, second.resetClearedPoints],
+    ] as const) {
+      if (cleared > 0) {
+        const handler = this.onPointsChanged;
+        tx.afterCommit(() => handler({ userId: uid }));
+      }
+    }
   }
 
+  /**
+   * Settles escrowed wagers for a challenge inside the caller's transaction (BR-011, ADR-002).
+   * Locks both wallets in user_id ASC order, releases both reserves, pays 2x wager on WINNER
+   * or refunds wager to each on TIE/CANCELLED, and writes ledger rows for both participants.
+   */
   async settleEscrow(
-    _tx: Tx,
-    _challenge: ChallengeEscrowInput,
-    _outcome: ChallengeSettlementOutcome,
+    tx: Tx,
+    challenge: ChallengeEscrowInput,
+    outcome: ChallengeSettlementOutcome,
   ): Promise<void> {
-    throw notImplemented('settleEscrow', 'S14b');
+    assertWholeNumber(challenge.wager, 'wager', 1);
+    const now = this.clock.now();
+    const monthStart = utcMonthStart(now);
+    const [firstId, secondId] =
+      challenge.senderId < challenge.recipientId
+        ? [challenge.senderId, challenge.recipientId]
+        : [challenge.recipientId, challenge.senderId];
+
+    // Same fixed lock order (user_id ASC) as escrow() prevents deadlocks with concurrent accept/settle.
+    const firstWallet = await lockWallet(tx, firstId, monthStart);
+    if (!firstWallet) {
+      throw new WalletNotFound(firstId);
+    }
+    const secondWallet = await lockWallet(tx, secondId, monthStart);
+    if (!secondWallet) {
+      throw new WalletNotFound(secondId);
+    }
+
+    if (
+      firstWallet.reservedPoints < challenge.wager ||
+      secondWallet.reservedPoints < challenge.wager
+    ) {
+      throw new InsufficientPoints('Reserved points are insufficient to settle challenge escrow');
+    }
+
+    if (outcome.type === 'WINNER') {
+      const loserId =
+        outcome.winnerId === challenge.senderId ? challenge.recipientId : challenge.senderId;
+
+      await adjustWalletPointsAndReserved(tx, outcome.winnerId, 2 * challenge.wager, -challenge.wager);
+      await insertEscrowLedgerRow(tx, {
+        userId: outcome.winnerId,
+        kind: 'ESCROW_PAYOUT',
+        pointsDelta: 2 * challenge.wager,
+        reservedDelta: -challenge.wager,
+        refType: 'CHALLENGE',
+        refId: challenge.challengeId,
+        createdAt: now,
+      });
+
+      // Loser also gets an ESCROW_PAYOUT ledger row because reserved_points decreases by wager.
+      await adjustWalletPointsAndReserved(tx, loserId, 0, -challenge.wager);
+      await insertEscrowLedgerRow(tx, {
+        userId: loserId,
+        kind: 'ESCROW_PAYOUT',
+        pointsDelta: 0,
+        reservedDelta: -challenge.wager,
+        refType: 'CHALLENGE',
+        refId: challenge.challengeId,
+        createdAt: now,
+      });
+    } else {
+      for (const userId of [challenge.senderId, challenge.recipientId]) {
+        await adjustWalletPointsAndReserved(tx, userId, challenge.wager, -challenge.wager);
+        await insertEscrowLedgerRow(tx, {
+          userId,
+          kind: 'ESCROW_REFUND',
+          pointsDelta: challenge.wager,
+          reservedDelta: -challenge.wager,
+          refType: 'CHALLENGE',
+          refId: challenge.challengeId,
+          createdAt: now,
+        });
+      }
+    }
+
+    const handler = this.onPointsChanged;
+    for (const userId of [challenge.senderId, challenge.recipientId]) {
+      tx.afterCommit(() => handler({ userId }));
+    }
   }
 
-  async earnedPoints(_tx: Tx, _userId: string, _from: Date, _to: Date): Promise<number> {
-    throw notImplemented('earnedPoints', 'S14b');
+  /**
+   * Returns SUM of AWARD points_delta for `userId` with created_at in [from, to) (BR-011, ADR-002).
+   */
+  async earnedPoints(tx: Tx, userId: string, from: Date, to: Date): Promise<number> {
+    return sumEarnedAwardPoints(tx, userId, from, to);
   }
 
   async resetDue(): Promise<ResetDueResult> {
