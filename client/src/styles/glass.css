@@ -252,36 +252,38 @@ a {
   font-size: 1.05rem;
 }
 
-/* Primary: Rose deep glass (cream text, >= 6.8:1 at midpoint over lantern glow) */
+/* Primary: Lacquer-red rose deep glass with double gold rim (cream text, >= 6.8:1 over lantern) */
 .btn--primary {
   color: var(--color-peach-cream);
   background: linear-gradient(
     180deg,
-    rgba(154, 58, 71, 0.94) 0%,
-    rgba(135, 48, 60, 0.95) 50%,
-    rgba(120, 39, 50, 0.97) 100%
+    rgba(154, 58, 71, 0.95) 0%,
+    rgba(135, 48, 60, 0.96) 50%,
+    rgba(120, 39, 50, 0.98) 100%
   );
-  border-color: rgba(255, 232, 224, 0.48);
+  border: 1.5px solid var(--color-golden);
   box-shadow:
+    inset 0 0 0 2px rgba(255, 246, 234, 0.24),
     inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    inset 0 -3px 8px rgba(33, 17, 10, 0.3),
-    0 6px 18px rgba(120, 39, 50, 0.35);
+    inset 0 -3px 8px rgba(33, 17, 10, 0.34),
+    0 6px 18px rgba(120, 39, 50, 0.38);
 }
 
-/* Secondary: Teal deep glass (cream text) */
+/* Secondary: Jade teal deep glass with soft gold rim (cream text) */
 .btn--secondary {
   color: var(--color-peach-cream);
   background: linear-gradient(
     180deg,
-    rgba(68, 100, 96, 0.93) 0%,
-    rgba(54, 82, 79, 0.95) 50%,
-    rgba(40, 63, 61, 0.97) 100%
+    rgba(68, 100, 96, 0.94) 0%,
+    rgba(54, 82, 79, 0.96) 50%,
+    rgba(40, 63, 61, 0.98) 100%
   );
-  border-color: rgba(237, 246, 244, 0.42);
+  border: 1.5px solid var(--color-gold-rim);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -3px 8px rgba(33, 17, 10, 0.28),
-    0 6px 16px rgba(40, 63, 61, 0.32);
+    inset 0 0 0 1.5px rgba(255, 246, 234, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    inset 0 -3px 8px rgba(33, 17, 10, 0.3),
+    0 6px 16px rgba(40, 63, 61, 0.34);
 }
 
 /* Accent: Golden glass (bark ink text) */
@@ -633,59 +635,66 @@ input[type='date'].input::-webkit-calendar-picker-indicator {
   border-left: 1px solid var(--glass-row-border);
 }
 
-/* Cost pill on Store rows ("-10") */
+/* Cost coin on Store plaques ("-10") */
 .cost-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 32px;
-  padding: 0.2rem 0.75rem;
+  min-height: 36px;
+  min-width: 54px;
+  padding: 0.22rem 0.85rem;
   border-radius: var(--radius-pill);
   background: linear-gradient(180deg, var(--color-golden-light) 0%, var(--color-golden) 100%);
-  border: 1px solid rgba(255, 246, 234, 0.75);
+  border: 1.5px solid var(--color-trunk-brown);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 2px 6px rgba(33, 17, 10, 0.16);
+    inset 0 0 0 2px rgba(255, 246, 234, 0.68),
+    0 3px 8px rgba(33, 17, 10, 0.18);
   color: var(--color-bark-ink);
   font-weight: 800;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* Status badges (Pending, Overdue, Completed, Studying, Paused) */
+/* Seal-stamp status badges (Pending, Overdue, Completed, Studying, Paused) */
 .status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.22rem 0.7rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+  padding: 0.24rem 0.72rem;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   white-space: nowrap;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  border: 1.5px solid rgba(255, 246, 234, 0.48);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 246, 234, 0.24),
+    0 2px 6px rgba(33, 17, 10, 0.16);
 }
 
 .status-badge--pending,
 .status-badge--paused {
-  background: rgba(225, 169, 72, 0.9);
+  background: rgba(225, 169, 72, 0.94);
+  border-color: var(--color-trunk-brown);
   color: var(--color-bark-ink);
 }
 
 .status-badge--overdue {
-  background: rgba(127, 43, 55, 0.94);
+  background: rgba(127, 43, 55, 0.96);
+  border-color: var(--color-golden);
   color: var(--color-peach-cream);
 }
 
 .status-badge--completed,
 .status-badge--studying {
-  background: rgba(77, 90, 66, 0.95);
+  background: rgba(77, 90, 66, 0.96);
+  border-color: var(--color-gold-rim);
   color: var(--color-peach-cream);
 }
 
 /* ==========================================================================
-   Modal Dialogs (full-viewport scrim; never trapped inside blurred ancestors)
+   Scroll Modal Dialogs (full-viewport scrim; never trapped inside blurred ancestors)
    ========================================================================== */
 
 .modal-backdrop {
@@ -704,30 +713,32 @@ input[type='date'].input::-webkit-calendar-picker-indicator {
 .modal-panel {
   position: relative;
   width: 100%;
-  max-width: 28rem;
+  max-width: 29rem;
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
-  border-radius: var(--radius-panel);
+  border-radius: 26px;
   padding: 0;
   color: var(--color-bark-ink);
-  background: var(--color-peach-cream);
-  border: 1px solid var(--glass-border);
+  background: var(--color-rice-paper);
+  border: 2px solid var(--color-golden);
   box-shadow:
-    0 24px 60px rgba(33, 17, 10, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    0 26px 64px rgba(33, 17, 10, 0.48),
+    inset 0 0 0 3px var(--color-rice-paper),
+    inset 0 0 0 4.5px var(--color-gold-rim-soft);
 }
 
 .modal-panel__header {
-  padding: 1rem 1.35rem;
-  background: var(--glass-dark-bg-menu);
+  padding: 1.05rem 1.45rem;
+  background: linear-gradient(180deg, rgba(154, 58, 71, 0.96) 0%, rgba(120, 39, 50, 0.98) 100%);
+  border-bottom: 2px solid var(--color-golden);
   color: var(--color-peach-cream);
-  border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
+  border-radius: 23px 23px 0 0;
 }
 
 .modal-panel__header h3 {
   margin: 0;
   color: var(--color-peach-cream);
-  font-size: 1.25rem;
+  font-size: 1.45rem;
 }
 
 .modal-panel__body {
