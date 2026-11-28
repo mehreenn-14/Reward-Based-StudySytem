@@ -571,37 +571,76 @@ input[type='date'].input::-webkit-calendar-picker-indicator {
   color: var(--color-error-text);
 }
 
-/* Feedback banners (error, success, info, warning) — never colour alone */
+/* Feedback banners styled as miniature ancient scroll boxes (never colour alone) */
 .feedback {
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-input);
-  margin: 0 0 1rem 0;
+  position: relative;
+  padding: 0.7rem 1.35rem;
+  margin: 0 0 0.9rem 0;
+  border-radius: 10px;
   font-size: 0.93rem;
-  font-weight: 500;
-  border: 1.5px solid transparent;
+  font-weight: 600;
+  border-top: 2px solid var(--color-golden);
+  border-bottom: 2px solid var(--color-golden);
+  border-left: 1px solid var(--color-gold-rim-soft);
+  border-right: 1px solid var(--color-gold-rim-soft);
+  box-shadow:
+    0 6px 18px rgba(33, 17, 10, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.feedback::before,
+.feedback::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 9px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, var(--color-bronze-top) 0%, var(--color-bronze-bot) 100%);
+  border: 1px solid var(--color-golden);
+  box-shadow: 0 2px 6px rgba(33, 17, 10, 0.3);
+  pointer-events: none;
+}
+
+.feedback::before {
+  left: -4px;
+}
+
+.feedback::after {
+  right: -4px;
 }
 
 .feedback--error {
-  background: rgba(255, 240, 238, 0.94);
-  border-color: var(--color-error-text);
+  background: linear-gradient(180deg, rgba(255, 242, 236, 0.97) 0%, rgba(252, 228, 222, 0.96) 100%);
+  border-top-color: var(--color-error-text);
+  border-bottom-color: var(--color-error-text);
   color: var(--color-error-text);
 }
 
+.feedback--error::before,
+.feedback--error::after {
+  background: linear-gradient(180deg, var(--color-rose-deep) 0%, var(--color-rose-darker) 100%);
+  border-color: var(--color-golden);
+}
+
 .feedback--success {
-  background: rgba(240, 249, 238, 0.94);
-  border-color: var(--color-olive);
+  background: linear-gradient(180deg, rgba(244, 250, 240, 0.97) 0%, rgba(232, 244, 228, 0.96) 100%);
+  border-top-color: var(--color-olive);
+  border-bottom-color: var(--color-olive);
   color: var(--color-success-text);
 }
 
 .feedback--warning {
-  background: rgba(255, 248, 228, 0.95);
-  border-color: var(--color-golden-deep);
+  background: linear-gradient(180deg, rgba(255, 248, 228, 0.97) 0%, rgba(252, 238, 204, 0.96) 100%);
+  border-top-color: var(--color-golden-deep);
+  border-bottom-color: var(--color-golden-deep);
   color: var(--color-trunk-brown);
 }
 
 .feedback--info {
-  background: rgba(238, 246, 245, 0.94);
-  border-color: var(--color-stream-teal);
+  background: linear-gradient(180deg, rgba(240, 248, 247, 0.97) 0%, rgba(226, 240, 238, 0.96) 100%);
+  border-top-color: var(--color-stream-teal);
+  border-bottom-color: var(--color-stream-teal);
   color: var(--color-teal-deep);
 }
 

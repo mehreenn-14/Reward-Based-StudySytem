@@ -9,6 +9,8 @@
   src:
     url('/fonts/Real%20Chinese.woff') format('woff'),
     local('Penultimate');
+  /* Exclude U+0053 (uppercase S), which has a hardcoded black glyph in Real Chinese.woff */
+  unicode-range: U+0000-0052, U+0054-FFFF;
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;

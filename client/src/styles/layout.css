@@ -316,13 +316,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2rem 1rem 2.5rem;
+  padding: 0.75rem 1rem;
   overflow-x: clip;
 }
 
 .auth-stage {
   width: 100%;
-  max-width: 440px;
+  max-width: 420px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -334,8 +334,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 96px;
-  margin-bottom: 1.15rem;
+  padding-top: 66px;
+  margin-bottom: 0.65rem;
 }
 
 /* Crossed Swords Emblem (decorative, aria-hidden, pointer-events: none) */
@@ -343,8 +343,8 @@
   position: absolute;
   top: 0;
   left: 50%;
-  width: 190px;
-  height: 150px;
+  width: 148px;
+  height: 112px;
   transform: translateX(-50%);
   pointer-events: none;
   user-select: none;
@@ -354,9 +354,9 @@
   position: absolute;
   top: 0;
   left: 50%;
-  width: 44px;
-  height: 150px;
-  margin-left: -22px;
+  width: 34px;
+  height: 112px;
+  margin-left: -17px;
   transform-origin: 50% 56%;
   opacity: 0;
 }
@@ -417,21 +417,27 @@
 .auth-spark--7 { --sx: -48px; --sy: 40px; }
 .auth-spark--8 { --sx: 50px; --sy: 38px; }
 
-/* Gold-gradient QUILL QUEST hero title dropping from above */
+/* Dark antique bronze glass bubble behind QUILL QUEST for high legibility */
 .auth-hero-title {
   position: relative;
   margin: 0;
+  padding: 0.35rem 1.45rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, rgba(48, 28, 17, 0.86) 0%, rgba(33, 17, 10, 0.92) 100%);
+  border: 1.5px solid var(--color-gold-rim);
+  box-shadow:
+    0 12px 28px rgba(33, 17, 10, 0.52),
+    inset 0 1px 0 rgba(255, 246, 234, 0.28);
   text-align: center;
   font-family: var(--font-heading);
-  font-size: clamp(2.15rem, 5vw, 3rem);
+  font-size: clamp(1.75rem, 3.6vw, 2.35rem);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  line-height: 1.1;
+  line-height: 1.15;
   opacity: 0;
   transform: translateY(-48px);
   animation: qq-title-drop 600ms cubic-bezier(0.22, 1.28, 0.36, 1) 900ms forwards;
-  filter: drop-shadow(0 4px 10px rgba(33, 17, 10, 0.78)) drop-shadow(0 1px 2px rgba(33, 17, 10, 0.9));
 }
 
 .auth-hero-title__text {
@@ -439,15 +445,16 @@
   display: inline-block;
   background: linear-gradient(
     180deg,
-    #fff7d4 0%,
-    #f3c96b 42%,
-    #e1a948 72%,
-    #c78d2d 100%
+    #fff8dc 0%,
+    #f6d27a 45%,
+    #e1a948 78%,
+    #d49635 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   overflow: hidden;
+  filter: drop-shadow(0 2px 4px rgba(33, 17, 10, 0.65));
 }
 
 .auth-hero-title__text::after {
@@ -464,17 +471,17 @@
   pointer-events: none;
 }
 
-/* Centred Frosted-Glass Login Card */
+/* Centred Frosted-Glass Login Card — compact so it fits 100vh without scrolling */
 .auth-card {
   width: 100%;
-  max-width: 420px;
-  border-radius: 30px;
-  padding: 1.75rem 1.85rem 1.65rem;
+  max-width: 400px;
+  border-radius: 28px;
+  padding: 1.15rem 1.5rem 1.05rem;
 }
 
 .auth-card::before {
-  background: rgba(255, 246, 234, 0.80);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 246, 234, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   box-shadow:
     0 22px 50px rgba(33, 17, 10, 0.34),
     inset 0 0 0 2px rgba(225, 169, 72, 0.32),
@@ -489,35 +496,39 @@
 
 .auth-card__subtitle {
   text-align: center;
-  margin: 0 0 1.25rem 0;
-  font-size: 1.6rem;
+  margin: 0 0 0.75rem 0;
+  font-size: 1.45rem;
   color: var(--color-rose-darker);
 }
 
+.auth-card .field {
+  margin-bottom: 0.65rem;
+}
+
 .auth-field--tight {
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.15rem;
 }
 
 .auth-card__forgot-row {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 0.65rem;
+  margin-bottom: 0.35rem;
 }
 
 .auth-card__actions {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  margin-top: 0.85rem;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
 }
 
 .auth-card__links {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 1.1rem;
-  padding-top: 0.85rem;
+  gap: 0.4rem;
+  margin-top: 0.7rem;
+  padding-top: 0.55rem;
   border-top: 1px solid var(--glass-row-border);
 }
 
