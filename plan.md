@@ -57,8 +57,8 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 
 | | Mehreen (A) | Tehreem (B) | Fatima (C) |
 |---|---|---|---|
-| Services | User, Task, Reward, Reminder, WallNote (shared with team) | Economy | Study, Challenge |
-| Slices | S1, S2, S3, S8, S9, S10, S13, S15, S17 (All) | S4, S11, S12, Economy side of S14a/S14b, S17 | S5, S6, S7, S14a, S14b |
+| Services | User, Task, Reward, Reminder| Economy, My Wall | Study, Challenge |
+| Slices | S1, S2, S3, S8, S9, S10, S13, S15 | S4, S11, S12, Economy side of S14a/S14b, S17 | S5, S6, S7, S14a, S14b |
 | Extra | plan.md and versions, README, run instructions, Supabase and Brevo setup | Testing-evidence table, quality-gate checklist, instruction manual (NFR-001) | Final report with CCP analysis, Group Contribution Log |
 
 **Cross-review.** The decision (Accept / Revise / Reject) is given by one reviewer per member: Mehreen reviews Fatima's slices, Fatima reviews Tehreem's, Tehreem reviews Mehreen's. Where a slice uses the Economy service (S6, S9, S14a, S14b), Tehreem also gives a written check of the Economy interaction. It is recorded in the Workflow Evidence Log but is not the decision.
