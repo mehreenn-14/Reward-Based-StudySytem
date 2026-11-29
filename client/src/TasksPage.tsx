@@ -13,10 +13,10 @@ import {
 
 const PRIORITIES: readonly TaskPriority[] = ['HIGH', 'MEDIUM', 'LOW'];
 
-const STATUS_BADGE_STYLES: Record<TaskStatus, { background: string; color: string }> = {
-  Pending: { background: '#dbeafe', color: '#1d4ed8' },
-  Overdue: { background: '#fee2e2', color: '#b91c1c' },
-  Completed: { background: '#dcfce7', color: '#15803d' },
+const STATUS_BADGE_CLASS: Record<TaskStatus, string> = {
+  Pending: 'status-badge status-badge--pending',
+  Overdue: 'status-badge status-badge--overdue',
+  Completed: 'status-badge status-badge--completed',
 };
 
 function getTodayInTimezone(timeZone: string): string {
@@ -48,19 +48,6 @@ function errorMessageOf(err: unknown): string {
   }
   return 'Something went wrong';
 }
-
-const fieldStyle = {
-  display: 'block',
-  marginBottom: '0.75rem',
-} as const;
-
-const inputStyle = {
-  display: 'block',
-  width: '100%',
-  padding: '0.4rem',
-  marginTop: '0.25rem',
-  boxSizing: 'border-box',
-} as const;
 
 function TaskRow({
   task,
@@ -112,53 +99,41 @@ function TaskRow({
     }
   }
 
-  const badgeColors = STATUS_BADGE_STYLES[task.status];
-
   return (
-    <li
-      style={{
-        border: '1px solid #d1d5db',
-        padding: '0.75rem',
-        marginBottom: '0.75rem',
-        listStyle: 'none',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-        <strong>{task.title}</strong>
-        <span
-          style={{
-            fontSize: '0.8rem',
-            fontWeight: 600,
-            padding: '0.15rem 0.5rem',
-            borderRadius: '9999px',
-            backgroundColor: badgeColors.background,
-            color: badgeColors.color,
-          }}
-        >
-          {task.status}
+    <li className="item-row task-row">
+      <div className="task-row__head">
+        <strong className="task-row__title">{task.title}</strong>
+        <span className={STATUS_BADGE_CLASS[task.status]}>{task.status}</span>
+      </div>
+      <div className="task-row__meta">
+        <span>
+          Date: <strong>{task.targetDate}</strong>
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          Priority: <strong>{task.priority}</strong>
         </span>
       </div>
-      <div style={{ fontSize: '0.9rem', margin: '0.25rem 0 0.5rem' }}>
-        Date: <strong>{task.targetDate}</strong> | Priority: <strong>{task.priority}</strong>
-      </div>
       {!task.isCompleted && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+        <div className="task-row__controls">
           <button
             type="button"
             disabled={saving}
+            className={`btn btn--soft btn--sm btn-complete-check${saving ? ' btn--loading' : ''}`}
             onClick={() => void handleComplete()}
           >
             {saving ? 'Working...' : 'Complete'}
           </button>
 
           {task.status === 'Pending' && (
-            <>
-              <label>
-                Priority:{' '}
+            <div className="task-row__edit-group">
+              <label className="field field--inline">
+                Priority:
                 <select
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as TaskPriority)}
                   disabled={saving}
+                  className="select"
                 >
                   {PRIORITIES.map((p) => (
                     <option key={p} value={p}>
@@ -170,29 +145,34 @@ function TaskRow({
               <button
                 type="button"
                 disabled={saving || priority === task.priority}
+                className="btn btn--secondary btn--sm"
                 onClick={() => void handlePrioritySave()}
               >
                 Save priority
               </button>
-            </>
+            </div>
           )}
 
-          <label>
-            Target date:{' '}
-            <input
-              type="date"
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              disabled={saving}
-            />
-          </label>
-          <button
-            type="button"
-            disabled={saving || targetDate === task.targetDate || !targetDate}
-            onClick={() => void handleDateSave()}
-          >
-            Save date
-          </button>
+          <div className="task-row__edit-group">
+            <label className="field field--inline">
+              Target date:
+              <input
+                type="date"
+                value={targetDate}
+                onChange={(e) => setTargetDate(e.target.value)}
+                disabled={saving}
+                className="input"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={saving || targetDate === task.targetDate || !targetDate}
+              className="btn btn--secondary btn--sm"
+              onClick={() => void handleDateSave()}
+            >
+              Save date
+            </button>
+          </div>
         </div>
       )}
     </li>
@@ -202,9 +182,11 @@ function TaskRow({
 export function TasksPage({
   userTimezone,
   onTaskCompleted,
+  embedded = false,
 }: {
   userTimezone: string;
   onTaskCompleted?: () => Promise<void> | void;
+  embedded?: boolean;
 }) {
   const [tasks, setTasks] = useState<TaskData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -276,12 +258,21 @@ export function TasksPage({
   }
 
   return (
-    <section>
-      <h2>Tasks</h2>
-      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
+    <section className={embedded ? 'tasks-embedded' : 'glass-panel page-panel'}>
+      {!embedded && (
+        <div className="page-panel__header">
+          <h2>Tasks</h2>
+        </div>
+      )}
 
-      <form onSubmit={(e) => void handleCreate(e)} style={{ marginBottom: '1.5rem' }}>
-        <label style={fieldStyle}>
+      {error && (
+        <p role="alert" className="feedback feedback--error">
+          {error}
+        </p>
+      )}
+
+      <form className="create-form" onSubmit={(e) => void handleCreate(e)}>
+        <label className="field">
           Title (1–100 characters)
           <input
             type="text"
@@ -289,44 +280,50 @@ export function TasksPage({
             maxLength={100}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            style={inputStyle}
+            className="input"
           />
         </label>
-        <label style={fieldStyle}>
-          Target date
-          <input
-            type="date"
-            required
-            value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
-            style={inputStyle}
-          />
-        </label>
-        <label style={fieldStyle}>
-          Priority
-          <select
-            value={priority}
-            onChange={(e) => setPriority(e.target.value as TaskPriority)}
-            style={inputStyle}
-          >
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" disabled={submitting}>
+        <div className="create-form__grid">
+          <label className="field">
+            Target date
+            <input
+              type="date"
+              required
+              value={targetDate}
+              onChange={(e) => setTargetDate(e.target.value)}
+              className="input"
+            />
+          </label>
+          <label className="field">
+            Priority
+            <select
+              value={priority}
+              onChange={(e) => setPriority(e.target.value as TaskPriority)}
+              className="select"
+            >
+              {PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+        >
           {submitting ? 'Adding...' : 'Add Task'}
         </button>
       </form>
 
       {loading ? (
-        <p>Loading tasks...</p>
+        <p className="state-box">Loading tasks...</p>
       ) : tasks.length === 0 ? (
-        <p>No tasks yet.</p>
+        <p className="state-box">No tasks yet.</p>
       ) : (
-        <ul style={{ padding: 0 }}>
+        <ul className="item-list">
           {tasks.map((task) => (
             <TaskRow
               key={task.id}

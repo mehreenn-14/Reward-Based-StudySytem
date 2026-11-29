@@ -1,0 +1,836 @@
+/*
+ * Prototype 3 Update 2 Shell:
+ * - Floating antique brown-bronze left sidebar (radius 44px, gold rim,
+ *   lacquer avatar seal, concave rice-paper active tab)
+ * - Slim floating top bar ("QUILL QUEST" + centred C/P wallet pills)
+ * - Generous spacing so >= 35% of the forest painting remains visible
+ * - Responsive bottom bar on < 768px with Settings / Log out overflow menu
+ *
+ * CRITICAL: No backdrop-filter, filter, transform, or will-change on any
+ * ancestor of page content so position: fixed modals cover the full viewport.
+ */
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  padding: 0.75rem 1.35rem 1rem calc(108px + 1.85rem);
+}
+
+/* ==========================================================================
+   Floating Antique Brown-Bronze Sidebar (fixed, fits 100vh without scrolling)
+   ========================================================================== */
+
+.rail-sidebar {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  z-index: var(--z-topbar);
+  width: 108px;
+  height: calc(100vh - 1.5rem);
+  flex-shrink: 0;
+  border-radius: var(--radius-sidebar);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 0.75rem 0 0.75rem;
+  color: var(--color-peach-cream);
+}
+
+.rail-sidebar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-glass-layer);
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    rgba(74, 45, 29, 0.88) 0%,
+    rgba(48, 28, 17, 0.93) 100%
+  );
+  backdrop-filter: var(--blur-panel);
+  -webkit-backdrop-filter: var(--blur-panel);
+  border: 1.5px solid var(--color-gold-rim);
+  box-shadow:
+    0 20px 44px rgba(33, 17, 10, 0.42),
+    inset 0 0 0 1px rgba(255, 246, 234, 0.14),
+    inset 0 1px 0 rgba(255, 246, 234, 0.28);
+  pointer-events: none;
+}
+
+/* Avatar Seal at Top of Sidebar */
+.rail-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0 0.45rem 0.55rem;
+  margin-bottom: 0.2rem;
+  border-bottom: 1px solid rgba(225, 169, 72, 0.28);
+}
+
+.rail-avatar-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--color-rose-deep) 0%, var(--color-rose-darker) 100%);
+  border: 2px solid var(--color-golden);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 4px 12px rgba(33, 17, 10, 0.38);
+  color: var(--color-peach-cream);
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  user-select: none;
+}
+
+.rail-profile__name {
+  max-width: 92px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-blush);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Primary Nav List */
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 0.05rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.14rem;
+  min-height: 44px;
+  margin: 0 0.4rem;
+  padding: 0.25rem 0.25rem;
+  border: none;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--color-peach-cream);
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.rail-item:hover:not(.rail-item--active) {
+  background: rgba(225, 169, 72, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(225, 169, 72, 0.32);
+}
+
+.rail-item__icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+/* Active Concave Rice-Paper Tab bending to the right edge of the sidebar */
+.rail-item--active {
+  margin: 0.1rem 0 0.1rem 0.55rem;
+  padding-right: 0.55rem;
+  border-radius: 22px 0 0 22px;
+  background: var(--color-rice-paper);
+  color: var(--color-rose-deep);
+  font-weight: 700;
+  box-shadow: -4px 4px 14px rgba(33, 17, 10, 0.18);
+  cursor: default;
+}
+
+.rail-item--active::before,
+.rail-item--active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.rail-item--active::before {
+  top: -18px;
+  background: radial-gradient(circle at 0 0, transparent 18px, var(--color-rice-paper) 18.5px);
+}
+
+.rail-item--active::after {
+  bottom: -18px;
+  background: radial-gradient(circle at 0 100%, transparent 18px, var(--color-rice-paper) 18.5px);
+}
+
+/* Footer Utilities (Settings + Log out) */
+.rail-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  padding-top: 0.45rem;
+  margin-top: 0.35rem;
+  border-top: 1px solid rgba(225, 169, 72, 0.28);
+}
+
+.rail-overflow-wrap {
+  display: none;
+  position: relative;
+}
+
+.rail-overflow-menu {
+  position: absolute;
+  bottom: calc(100% + 0.6rem);
+  right: 0;
+  z-index: var(--z-menu);
+  min-width: 170px;
+  border-radius: var(--radius-panel-sm);
+  padding: 0.4rem;
+}
+
+.rail-overflow-menu::before {
+  background: var(--glass-dark-bg-menu);
+  border-color: var(--color-gold-rim);
+}
+
+.rail-overflow-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.45rem 0.75rem;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-peach-cream);
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rail-overflow-menu__item:hover {
+  background: rgba(225, 169, 72, 0.2);
+}
+
+/* ==========================================================================
+   Main Workspace Column + Slim Floating Top Bar
+   ========================================================================== */
+
+.app-workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+  max-width: 1180px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.floating-topbar {
+  border-radius: var(--radius-pill);
+  padding: 0.45rem 1.35rem;
+}
+
+.floating-topbar::before {
+  background: linear-gradient(
+    90deg,
+    rgba(74, 45, 29, 0.82) 0%,
+    rgba(48, 28, 17, 0.78) 50%,
+    rgba(74, 45, 29, 0.82) 100%
+  );
+  border: 1.5px solid var(--color-gold-rim);
+}
+
+.floating-topbar__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.floating-topbar__brand {
+  font-family: var(--font-heading);
+  font-size: clamp(1.4rem, 2.2vw, 1.8rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-peach-cream);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.wallet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem 0.95rem;
+  margin-left: auto;
+}
+
+.floating-topbar__spacer {
+  display: none;
+}
+
+.app-main {
+  width: 100%;
+}
+
+/* Reminder Failure Notice Banner */
+.failure-banner {
+  margin-bottom: 0;
+}
+
+.failure-banner__title {
+  margin: 0 0 0.45rem 0;
+  font-weight: 700;
+  color: var(--color-error-text);
+}
+
+.failure-banner__list {
+  margin: 0 0 0.75rem 0;
+  padding-left: 1.25rem;
+}
+
+/* ==========================================================================
+   Unauthenticated, Reset & Profile Setup Centred Card + Sword Entrance
+   ========================================================================== */
+
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 1rem;
+  overflow-x: clip;
+}
+
+.auth-stage {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.auth-hero {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 66px;
+  margin-bottom: 0.65rem;
+}
+
+/* Crossed Swords Emblem (decorative, aria-hidden, pointer-events: none) */
+.auth-emblem {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 148px;
+  height: 112px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+}
+
+.auth-sword {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 34px;
+  height: 112px;
+  margin-left: -17px;
+  transform-origin: 50% 56%;
+  opacity: 0;
+}
+
+.auth-sword__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 6px 12px rgba(33, 17, 10, 0.55));
+}
+
+.auth-sword--left {
+  animation:
+    qq-sword-left 700ms cubic-bezier(0.22, 1, 0.36, 1) 200ms forwards,
+    qq-emblem-shimmer 4.5s ease-in-out 2200ms infinite;
+}
+
+.auth-sword--right {
+  animation:
+    qq-sword-right 700ms cubic-bezier(0.22, 1, 0.36, 1) 200ms forwards,
+    qq-emblem-shimmer 4.5s ease-in-out 2200ms infinite;
+}
+
+/* Brief metallic clash flash + 8 gold sparks */
+.auth-clash-flash {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  width: 58px;
+  height: 58px;
+  margin-left: -29px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 240, 192, 0.55) 45%, rgba(255, 240, 192, 0) 75%);
+  opacity: 0;
+  transform: scale(0.2);
+  animation: qq-clash-flash 380ms ease-out 820ms forwards;
+}
+
+.auth-spark {
+  position: absolute;
+  top: 90px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8d6 0%, #e1a948 70%, #9c681c 100%);
+  opacity: 0;
+  animation: qq-spark-burst 620ms cubic-bezier(0.16, 1, 0.3, 1) 840ms forwards;
+}
+
+.auth-spark--1 { --sx: -64px; --sy: -42px; }
+.auth-spark--2 { --sx: 64px; --sy: -40px; }
+.auth-spark--3 { --sx: -78px; --sy: 6px; }
+.auth-spark--4 { --sx: 78px; --sy: 8px; }
+.auth-spark--5 { --sx: -46px; --sy: -64px; }
+.auth-spark--6 { --sx: 48px; --sy: -62px; }
+.auth-spark--7 { --sx: -48px; --sy: 40px; }
+.auth-spark--8 { --sx: 50px; --sy: 38px; }
+
+/* Dark antique bronze glass bubble behind QUILL QUEST for high legibility */
+.auth-hero-title {
+  position: relative;
+  margin: 0;
+  padding: 0.35rem 1.45rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, rgba(48, 28, 17, 0.86) 0%, rgba(33, 17, 10, 0.92) 100%);
+  border: 1.5px solid var(--color-gold-rim);
+  box-shadow:
+    0 12px 28px rgba(33, 17, 10, 0.52),
+    inset 0 1px 0 rgba(255, 246, 234, 0.28);
+  text-align: center;
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 3.6vw, 2.35rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 1.15;
+  opacity: 0;
+  transform: translateY(-48px);
+  animation: qq-title-drop 600ms cubic-bezier(0.22, 1.28, 0.36, 1) 900ms forwards;
+}
+
+.auth-hero-title__text {
+  position: relative;
+  display: inline-block;
+  background: linear-gradient(
+    180deg,
+    #fff8dc 0%,
+    #f6d27a 45%,
+    #e1a948 78%,
+    #d49635 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  overflow: hidden;
+  filter: drop-shadow(0 2px 4px rgba(33, 17, 10, 0.65));
+}
+
+.auth-hero-title__text::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
+  transform: skewX(-24deg) translateX(0);
+  opacity: 0;
+  animation: qq-title-sweep 650ms ease-in-out 1350ms forwards;
+  pointer-events: none;
+}
+
+/* Centred Frosted-Glass Login Card — compact so it fits 100vh without scrolling */
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 28px;
+  padding: 1.15rem 1.5rem 1.05rem;
+}
+
+.auth-card::before {
+  background: rgba(255, 246, 234, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 22px 50px rgba(33, 17, 10, 0.34),
+    inset 0 0 0 2px rgba(225, 169, 72, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.auth-card--entrance {
+  opacity: 0;
+  transform: translateY(28px);
+  animation: qq-card-rise 700ms cubic-bezier(0.22, 1.12, 0.36, 1) 1500ms forwards;
+}
+
+.auth-card__subtitle {
+  text-align: center;
+  margin: 0 0 0.75rem 0;
+  font-size: 1.45rem;
+  color: var(--color-rose-darker);
+}
+
+.auth-card .field {
+  margin-bottom: 0.65rem;
+}
+
+.auth-field--tight {
+  margin-bottom: 0.15rem;
+}
+
+.auth-card__forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.35rem;
+}
+
+.auth-card__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.auth-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.7rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--glass-row-border);
+}
+
+.auth-card__links--center {
+  justify-content: center;
+}
+
+.input--pill,
+.select--pill {
+  border-radius: var(--radius-pill);
+  padding-left: 1.2rem;
+  padding-right: 1.2rem;
+}
+
+.select--pill {
+  padding-right: 2.6rem;
+}
+
+.btn--full {
+  width: 100%;
+}
+
+/* Entrance Keyframes (transform & opacity only) */
+@keyframes qq-sword-left {
+  0% {
+    opacity: 0;
+    transform: translate(-180px, -60px) rotate(-135deg) scale(0.85);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-4px, 0) rotate(38deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-8px, 0) rotate(34deg) scale(1);
+  }
+}
+
+@keyframes qq-sword-right {
+  0% {
+    opacity: 0;
+    transform: translate(180px, -60px) scaleX(-1) rotate(-135deg) scale(0.85);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(4px, 0) scaleX(-1) rotate(38deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(8px, 0) scaleX(-1) rotate(34deg) scale(1);
+  }
+}
+
+@keyframes qq-clash-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+@keyframes qq-spark-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  70% {
+    opacity: 0.9;
+    transform: translate(var(--sx), var(--sy)) scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--sx) * 1.2), calc(var(--sy) * 1.2)) scale(0.2);
+  }
+}
+
+@keyframes qq-title-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-48px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes qq-title-sweep {
+  0% {
+    opacity: 0;
+    transform: skewX(-24deg) translateX(0);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: skewX(-24deg) translateX(460%);
+  }
+}
+
+@keyframes qq-card-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes qq-emblem-shimmer {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-hero {
+    padding-top: 78px;
+  }
+
+  .auth-emblem {
+    width: 146px;
+    height: 118px;
+  }
+
+  .auth-sword {
+    width: 34px;
+    height: 118px;
+    margin-left: -17px;
+  }
+
+  .auth-card {
+    padding: 1.35rem 1.2rem;
+    border-radius: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-sword--left {
+    animation: none;
+    opacity: 1;
+    transform: translate(-8px, 0) rotate(34deg);
+  }
+
+  .auth-sword--right {
+    animation: none;
+    opacity: 1;
+    transform: translate(8px, 0) scaleX(-1) rotate(34deg);
+  }
+
+  .auth-clash-flash,
+  .auth-spark,
+  .auth-hero-title__text::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .auth-hero-title,
+  .auth-card--entrance {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   Responsive Bottom Bar on Narrow Screens (< 768px)
+   ========================================================================== */
+
+@media (max-width: 767px) {
+  .app-shell {
+    flex-direction: column;
+    padding: 0.75rem 0.75rem 5.75rem;
+    gap: 1rem;
+  }
+
+  .floating-topbar {
+    border-radius: var(--radius-panel-sm);
+    padding: 0.65rem 0.9rem;
+  }
+
+  .floating-topbar__inner {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .wallet-bar {
+    justify-content: center;
+    margin-left: 0;
+  }
+
+  .rail-sidebar {
+    position: fixed;
+    top: auto;
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.35rem 0.35rem;
+    border-radius: 26px;
+  }
+
+  .rail-profile,
+  .rail-footer {
+    display: none;
+  }
+
+  .rail-nav {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-around;
+    gap: 0.1rem;
+    width: 100%;
+  }
+
+  .rail-item {
+    min-height: 46px;
+    min-width: 0;
+    flex: 1 1 0;
+    margin: 0;
+    padding: 0.3rem 0.15rem;
+    border-radius: 16px;
+    font-size: 0.65rem;
+  }
+
+  .rail-item__icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .rail-item--active {
+    margin: 0;
+    padding: 0.3rem 0.15rem;
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(33, 17, 10, 0.25);
+  }
+
+  .rail-item--active::before,
+  .rail-item--active::after {
+    display: none;
+  }
+
+  .rail-overflow-wrap {
+    display: block;
+    flex: 0 0 auto;
+  }
+}
+
+/* Solid fallbacks */
+@supports not (backdrop-filter: blur(1px)) {
+  .rail-sidebar::before,
+  .floating-topbar::before {
+    background: var(--color-bronze-bot);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .rail-sidebar::before,
+  .floating-topbar::before {
+    background: var(--color-bronze-bot);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-item {
+    transition: none;
+  }
+}

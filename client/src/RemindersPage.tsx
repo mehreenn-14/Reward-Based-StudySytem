@@ -33,19 +33,6 @@ function formatDueInTimezone(iso: string, timeZone: string): string {
   }
 }
 
-const fieldStyle = {
-  display: 'block',
-  marginBottom: '0.75rem',
-} as const;
-
-const inputStyle = {
-  display: 'block',
-  width: '100%',
-  padding: '0.4rem',
-  marginTop: '0.25rem',
-  boxSizing: 'border-box',
-} as const;
-
 function ReminderRow({
   reminder,
   onDelete,
@@ -72,44 +59,44 @@ function ReminderRow({
       : `Daily at ${reminder.localTime} (${reminder.timezone})`;
 
   return (
-    <li
-      style={{
-        border: '1px solid #d1d5db',
-        padding: '0.75rem',
-        marginBottom: '0.75rem',
-        listStyle: 'none',
-      }}
-    >
-      <p style={{ margin: '0 0 0.25rem 0', fontWeight: 600, overflowWrap: 'anywhere' }}>
-        {reminder.message}
-      </p>
-      <p style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: '#374151' }}>
-        {scheduleSummary}
-      </p>
-      <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#4b5563' }}>
+    <li className="item-row">
+      <p className="reminder-row__message">{reminder.message}</p>
+      <p className="reminder-row__meta">{scheduleSummary}</p>
+      <p className="reminder-row__next">
         {reminder.nextDueAt
           ? `Next email: ${formatDueInTimezone(reminder.nextDueAt, reminder.timezone)}`
           : reminder.active
             ? 'Pending scheduling'
             : 'Completed'}
       </p>
-      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+      <div className="row-actions">
         {confirmingDelete ? (
           <>
-            <span>Delete this reminder?</span>
-            <button type="button" disabled={busy} onClick={() => void handleConfirmDelete()}>
+            <span className="row-confirm-text">Delete this reminder?</span>
+            <button
+              type="button"
+              disabled={busy}
+              className={`btn btn--danger btn--sm${busy ? ' btn--loading' : ''}`}
+              onClick={() => void handleConfirmDelete()}
+            >
               {busy ? 'Deleting...' : 'Confirm delete'}
             </button>
             <button
               type="button"
               disabled={busy}
+              className="btn btn--soft btn--sm"
               onClick={() => setConfirmingDelete(false)}
             >
               Cancel
             </button>
           </>
         ) : (
-          <button type="button" disabled={busy} onClick={() => setConfirmingDelete(true)}>
+          <button
+            type="button"
+            disabled={busy}
+            className="btn btn--danger btn--sm"
+            onClick={() => setConfirmingDelete(true)}
+          >
             Delete
           </button>
         )}
@@ -189,52 +176,60 @@ export function RemindersPage({
   }
 
   return (
-    <section>
-      <h2>Email Reminders</h2>
-      <p style={{ fontSize: '0.9rem', color: '#4b5563', marginTop: 0 }}>
+    <section className="glass-panel page-panel">
+      <div className="page-panel__header">
+        <h2>Email Reminders</h2>
+      </div>
+      <p className="page-panel__intro">
         Sent to <strong>{userEmail ?? 'your registered email'}</strong> using your local timezone (
         <strong>{userTimezone}</strong>). Up to {REMINDER_MAX_SCHEDULES} schedules.
       </p>
-      {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
+      {error && (
+        <p role="alert" className="feedback feedback--error">
+          {error}
+        </p>
+      )}
 
-      <form onSubmit={(e) => void handleCreate(e)} style={{ marginBottom: '1.5rem' }}>
-        <label style={fieldStyle}>
-          Schedule type
-          <select
-            value={kind}
-            onChange={(e) => setKind(e.target.value as ReminderKind)}
-            style={inputStyle}
-          >
-            <option value="DAILY">Daily</option>
-            <option value="ONE_OFF">One-off</option>
-          </select>
-        </label>
+      <form className="create-form" onSubmit={(e) => void handleCreate(e)}>
+        <div className="create-form__grid">
+          <label className="field">
+            Schedule type
+            <select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as ReminderKind)}
+              className="select"
+            >
+              <option value="DAILY">Daily</option>
+              <option value="ONE_OFF">One-off</option>
+            </select>
+          </label>
 
-        {kind === 'ONE_OFF' && (
-          <label style={fieldStyle}>
-            Date
+          {kind === 'ONE_OFF' && (
+            <label className="field">
+              Date
+              <input
+                type="date"
+                required
+                value={localDate}
+                onChange={(e) => setLocalDate(e.target.value)}
+                className="input"
+              />
+            </label>
+          )}
+
+          <label className="field">
+            Time (local)
             <input
-              type="date"
+              type="time"
               required
-              value={localDate}
-              onChange={(e) => setLocalDate(e.target.value)}
-              style={inputStyle}
+              value={localTime}
+              onChange={(e) => setLocalTime(e.target.value)}
+              className="input"
             />
           </label>
-        )}
+        </div>
 
-        <label style={fieldStyle}>
-          Time (local)
-          <input
-            type="time"
-            required
-            value={localTime}
-            onChange={(e) => setLocalTime(e.target.value)}
-            style={inputStyle}
-          />
-        </label>
-
-        <label style={fieldStyle}>
+        <label className="field">
           Message (1–{REMINDER_MESSAGE_MAX_LENGTH} characters)
           <input
             type="text"
@@ -243,21 +238,25 @@ export function RemindersPage({
             placeholder="e.g., Review lecture notes"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            style={inputStyle}
+            className="input"
           />
         </label>
 
-        <button type="submit" disabled={submitting}>
+        <button
+          type="submit"
+          disabled={submitting}
+          className={`btn btn--primary${submitting ? ' btn--loading' : ''}`}
+        >
           {submitting ? 'Saving...' : 'Add Reminder'}
         </button>
       </form>
 
       {loading ? (
-        <p>Loading reminders...</p>
+        <p className="state-box">Loading reminders...</p>
       ) : reminders.length === 0 ? (
-        <p>No reminder schedules yet.</p>
+        <p className="state-box">No reminder schedules yet.</p>
       ) : (
-        <ul style={{ padding: 0 }}>
+        <ul className="item-list">
           {reminders.map((reminder) => (
             <ReminderRow key={reminder.id} reminder={reminder} onDelete={handleDelete} />
           ))}
