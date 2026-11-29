@@ -100,7 +100,7 @@ function TaskRow({
   }
 
   return (
-    <li className="item-row task-row">
+    <li className={`item-row task-row${task.isCompleted ? ' task-row--completed' : ''}${task.status === 'Overdue' ? ' task-row--overdue' : ''}`}>
       <div className="task-row__head">
         <strong className="task-row__title">{task.title}</strong>
         <span className={STATUS_BADGE_CLASS[task.status]}>{task.status}</span>
@@ -257,8 +257,12 @@ export function TasksPage({
     }
   }
 
+  const completedCount = tasks.filter((task) => task.isCompleted).length;
+  const overdueCount = tasks.filter((task) => task.status === 'Overdue').length;
+  const openCount = tasks.length - completedCount;
+
   return (
-    <section className={embedded ? 'tasks-embedded' : 'glass-panel page-panel'}>
+    <section className={`tasks-page${embedded ? ' tasks-embedded' : ' glass-panel page-panel'}`}>
       {!embedded && (
         <div className="page-panel__header">
           <h2>Tasks</h2>
@@ -271,7 +275,31 @@ export function TasksPage({
         </p>
       )}
 
+      {!loading && (
+        <div className="task-overview" aria-label="Task overview">
+          <div className="task-overview__item">
+            <span className="task-overview__value">{openCount}</span>
+            <span className="task-overview__label">To do</span>
+          </div>
+          <div className="task-overview__item task-overview__item--overdue">
+            <span className="task-overview__value">{overdueCount}</span>
+            <span className="task-overview__label">Overdue</span>
+          </div>
+          <div className="task-overview__item task-overview__item--done">
+            <span className="task-overview__value">{completedCount}</span>
+            <span className="task-overview__label">Completed</span>
+          </div>
+        </div>
+      )}
+
       <form className="create-form" onSubmit={(e) => void handleCreate(e)}>
+        <div className="task-create__heading">
+          <span className="task-create__seal" aria-hidden="true">+</span>
+          <div>
+            <h3>Add to your study slate</h3>
+            <p>Give your next step a date and priority.</p>
+          </div>
+        </div>
         <label className="field">
           Title (1–100 characters)
           <input

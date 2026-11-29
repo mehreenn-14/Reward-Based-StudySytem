@@ -59,8 +59,21 @@ function ReminderRow({
       : `Daily at ${reminder.localTime} (${reminder.timezone})`;
 
   return (
-    <li className="item-row">
-      <p className="reminder-row__message">{reminder.message}</p>
+    <li className={`item-row reminder-row reminder-row--${reminder.kind.toLowerCase()}`}>
+      <div className="reminder-row__head">
+        <span className="reminder-row__seal" aria-hidden="true">
+          {reminder.kind === 'DAILY' ? '☼' : '日'}
+        </span>
+        <div className="reminder-row__identity">
+          <p className="reminder-row__message">{reminder.message}</p>
+          <span className="reminder-row__type">
+            {reminder.kind === 'DAILY' ? 'Daily ritual' : 'One-time reminder'}
+          </span>
+        </div>
+        <span className={`reminder-row__status${reminder.active ? '' : ' reminder-row__status--done'}`}>
+          {reminder.active ? 'Scheduled' : 'Completed'}
+        </span>
+      </div>
       <p className="reminder-row__meta">{scheduleSummary}</p>
       <p className="reminder-row__next">
         {reminder.nextDueAt
@@ -121,6 +134,9 @@ export function RemindersPage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dailyCount = reminders.filter((reminder) => reminder.kind === 'DAILY').length;
+  const oneOffCount = reminders.length - dailyCount;
+
   const loadReminders = useCallback(async () => {
     setLoading(true);
     try {
@@ -176,9 +192,12 @@ export function RemindersPage({
   }
 
   return (
-    <section className="glass-panel page-panel">
+    <section className="glass-panel page-panel reminders-page">
       <div className="page-panel__header">
         <h2>Email Reminders</h2>
+        <span className="reminder-timezone-chip">
+          <span aria-hidden="true">◷</span> {userTimezone}
+        </span>
       </div>
       <p className="page-panel__intro">
         Sent to <strong>{userEmail ?? 'your registered email'}</strong> using your local timezone (
@@ -190,7 +209,35 @@ export function RemindersPage({
         </p>
       )}
 
-      <form className="create-form" onSubmit={(e) => void handleCreate(e)}>
+      {!loading && (
+        <div className="reminder-overview" aria-label="Reminder overview">
+          <div className="reminder-overview__item">
+            <span className="reminder-overview__icon" aria-hidden="true">☼</span>
+            <span className="reminder-overview__value">{dailyCount}</span>
+            <span className="reminder-overview__label">Daily</span>
+          </div>
+          <div className="reminder-overview__item">
+            <span className="reminder-overview__icon" aria-hidden="true">日</span>
+            <span className="reminder-overview__value">{oneOffCount}</span>
+            <span className="reminder-overview__label">One-off</span>
+          </div>
+          <div className="reminder-overview__item reminder-overview__item--remaining">
+            <span className="reminder-overview__value">
+              {Math.max(0, REMINDER_MAX_SCHEDULES - reminders.length)}
+            </span>
+            <span className="reminder-overview__label">Schedules available</span>
+          </div>
+        </div>
+      )}
+
+      <form className="create-form reminder-compose" onSubmit={(e) => void handleCreate(e)}>
+        <div className="reminder-compose__heading">
+          <span className="reminder-compose__seal" aria-hidden="true">鈴</span>
+          <div>
+            <h3>Set a gentle nudge</h3>
+            <p>Choose when to be reminded and what you want to remember.</p>
+          </div>
+        </div>
         <div className="create-form__grid">
           <label className="field">
             Schedule type

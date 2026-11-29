@@ -907,7 +907,20 @@ function SignedInHomePage({
                 <div className="home-cards">
                   <div className="glass-panel dashboard-card dashboard-card--embedded">
                     <div className="dashboard-card__header">
-                      <h2 className="dashboard-card__title">To-Do List</h2>
+                      <div className="dashboard-card__heading">
+                        <span className="dashboard-card__seal" aria-hidden="true">卷</span>
+                        <div>
+                          <h2 className="dashboard-card__title">To-Do List</h2>
+                          <p className="dashboard-card__subtitle">Small steps, steady progress</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="dashboard-card__link"
+                        onClick={() => navigateTo('tasks')}
+                      >
+                        Open tasks <span aria-hidden="true">→</span>
+                      </button>
                     </div>
                     <div className="dashboard-card__body">
                       <TasksPage
@@ -919,7 +932,20 @@ function SignedInHomePage({
 
                   <div className="glass-panel dashboard-card dashboard-card--embedded">
                     <div className="dashboard-card__header">
-                      <h2 className="dashboard-card__title">Time Tracking</h2>
+                      <div className="dashboard-card__heading">
+                        <span className="dashboard-card__seal dashboard-card__seal--jade" aria-hidden="true">時</span>
+                        <div>
+                          <h2 className="dashboard-card__title">Time Tracking</h2>
+                          <p className="dashboard-card__subtitle">Make room for focused learning</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="dashboard-card__link"
+                        onClick={() => navigateTo('study')}
+                      >
+                        Open study <span aria-hidden="true">→</span>
+                      </button>
                     </div>
                     <div className="dashboard-card__body">
                       <StudyPage

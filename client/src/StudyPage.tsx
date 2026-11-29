@@ -121,12 +121,11 @@ function StreakCard({
 
   return (
     <div
-      className="item-row study-card"
-      style={{ marginTop: '1rem' }}
+      className="item-row study-card study-streak"
       aria-labelledby="streak-heading"
     >
       <div className="study-card__top">
-        <h3 id="streak-heading" style={{ margin: 0 }}>
+        <h3 id="streak-heading" className="study-streak__heading">
           Your streak
         </h3>
         {streak && minimum && (
@@ -165,23 +164,12 @@ function StreakCard({
                 aria-valuenow={todayMinutes}
                 aria-valuemin={0}
                 aria-valuemax={minimum.minutes}
-                style={{
-                  width: '100%',
-                  height: '0.65rem',
-                  backgroundColor: 'var(--glass-bg-row)',
-                  border: '1px solid var(--glass-row-border)',
-                  borderRadius: 'var(--radius-pill)',
-                  overflow: 'hidden',
-                }}
+                className="study-streak__progress"
               >
                 <div
+                  className={`study-streak__fill${streak.todayMet ? ' study-streak__fill--complete' : ''}`}
                   style={{
                     width: `${progressPct}%`,
-                    height: '100%',
-                    backgroundColor: streak.todayMet
-                      ? 'var(--color-olive)'
-                      : 'var(--color-golden)',
-                    transition: 'width 200ms ease',
                   }}
                 />
               </div>
@@ -215,10 +203,10 @@ function StreakCard({
           )}
 
           <form onSubmit={(e) => void handleSubmit(e)}>
-            <label htmlFor="streak-minimum-input" className="field">
+            <label htmlFor="streak-minimum-input" className="field study-streak__label">
               Daily minimum (minutes)
             </label>
-            <div className="row-actions" style={{ marginTop: 0 }}>
+            <div className="row-actions study-streak__controls">
               <input
                 id="streak-minimum-input"
                 type="number"
@@ -229,7 +217,6 @@ function StreakCard({
                 onChange={(e) => setInputValue(e.target.value)}
                 aria-describedby="streak-minimum-help"
                 className="input"
-                style={{ width: '8rem', marginTop: 0 }}
               />
               <button
                 type="submit"
@@ -239,17 +226,17 @@ function StreakCard({
                 {saving ? 'Saving...' : 'Save'}
               </button>
             </div>
-            <p id="streak-minimum-help" className="study-card__date" style={{ margin: '0.45rem 0 0' }}>
+            <p id="streak-minimum-help" className="study-card__date study-streak__help">
               {minLimit} to {maxLimit} minutes.
             </p>
             {formError && (
-              <p role="alert" className="feedback feedback--error" style={{ marginTop: '0.6rem', marginBottom: 0 }}>
+              <p role="alert" className="feedback feedback--error study-streak__feedback">
                 {formError}
               </p>
             )}
-            <div aria-live="polite" style={{ marginTop: saveMessage ? '0.6rem' : 0 }}>
+            <div aria-live="polite" className="study-streak__feedback">
               {saveMessage && (
-                <p className="feedback feedback--success" style={{ marginBottom: 0 }}>
+                <p className="feedback feedback--success">
                   {saveMessage}
                 </p>
               )}
@@ -604,7 +591,7 @@ export function StudyPage({
 
   if (loading) {
     return (
-      <section className={embedded ? 'study-embedded' : 'glass-panel page-panel'}>
+      <section className={`study-page${embedded ? ' study-page--embedded' : ' glass-panel page-panel'}`}>
         {!embedded && (
           <div className="page-panel__header">
             <h2>Study Timer</h2>
@@ -617,7 +604,7 @@ export function StudyPage({
 
   return (
     <section
-      className={embedded ? 'study-embedded' : 'glass-panel page-panel'}
+      className={`study-page${embedded ? ' study-page--embedded' : ' glass-panel page-panel'}`}
       aria-labelledby={embedded ? undefined : 'study-heading'}
     >
       {!embedded && (
@@ -633,6 +620,10 @@ export function StudyPage({
 
       <div className="study-helpbar">
         <span className="study-helpbar__seal" aria-hidden="true">時</span>
+        <div className="study-helpbar__copy">
+          <strong>Study rhythm</strong>
+          <span>Sessions follow your local day · {userTimezone}</span>
+        </div>
         <button
           type="button"
           className="btn btn--secondary btn--sm"
@@ -641,6 +632,17 @@ export function StudyPage({
         >
           Instructions
         </button>
+      </div>
+      <div className="study-context">
+        <span className="study-context__label">TODAY&apos;S PRACTICE</span>
+        <strong>{stateData?.localDate ?? 'Your study day'}</strong>
+        <span className={`study-context__status${activeSession?.state === 'ACTIVE' ? ' study-context__status--active' : ''}`}>
+          {activeSession?.state === 'ACTIVE'
+            ? 'Session underway'
+            : activeSession?.state === 'PAUSED'
+              ? 'Session paused'
+              : 'Ready when you are'}
+        </span>
       </div>
       {interruptedNotice && (
         <div role="status" className="feedback feedback--warning">
@@ -668,7 +670,7 @@ export function StudyPage({
       )}
 
       {!activeSession ? (
-        <div className="study-card">
+        <div className="study-card study-session-card study-session-card--ready">
           <p className="study-card__total">
             Today&apos;s study total ({stateData?.localDate ?? ''}):{' '}
             <strong>{stateData?.todayMinutes ?? 0} min</strong>
@@ -685,7 +687,7 @@ export function StudyPage({
           </div>
         </div>
       ) : activeSession.state === 'ACTIVE' ? (
-        <div className="study-card">
+        <div className="study-card study-session-card study-session-card--active">
           <div className="study-card__top">
             <span className="status-badge status-badge--studying">Studying</span>
             <span className="study-card__date">{activeSession.localDate}</span>
@@ -736,7 +738,7 @@ export function StudyPage({
           </div>
         </div>
       ) : (
-        <div className="study-card">
+        <div className="study-card study-session-card study-session-card--paused">
           <div className="study-card__top">
             <span className="status-badge status-badge--paused">Paused</span>
             <span className="study-card__date">{activeSession.localDate}</span>
