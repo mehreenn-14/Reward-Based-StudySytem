@@ -11,49 +11,6 @@ import {
   type ChallengeData,
 } from './api';
 
-const cardStyle = {
-  border: '1px solid #d1d5db',
-  borderRadius: '0.5rem',
-  padding: '1rem',
-  marginBottom: '1rem',
-  backgroundColor: '#ffffff',
-  color: '#111827',
-} as const;
-
-const primaryButtonStyle = {
-  padding: '0.5rem 0.9rem',
-  fontSize: '0.95rem',
-  fontWeight: 600,
-  cursor: 'pointer',
-  backgroundColor: '#1d4ed8',
-  color: '#ffffff',
-  border: '1px solid #1e40af',
-  borderRadius: '0.375rem',
-} as const;
-
-const secondaryButtonStyle = {
-  padding: '0.5rem 0.9rem',
-  fontSize: '0.95rem',
-  cursor: 'pointer',
-  backgroundColor: '#f3f4f6',
-  color: '#111827',
-  border: '1px solid #9ca3af',
-  borderRadius: '0.375rem',
-} as const;
-
-const fieldStyle = {
-  display: 'block',
-  marginBottom: '0.75rem',
-} as const;
-
-const inputStyle = {
-  display: 'block',
-  width: '100%',
-  padding: '0.45rem',
-  marginTop: '0.25rem',
-  boxSizing: 'border-box',
-} as const;
-
 function pluralizePoints(wager: number): string {
   return `${wager} ${wager === 1 ? 'Point' : 'Points'}`;
 }
@@ -286,52 +243,63 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
   );
 
   return (
-    <section aria-labelledby="challenges-heading">
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.5rem',
-          marginBottom: '0.75rem',
-        }}
-      >
-        <h2 id="challenges-heading" style={{ margin: 0 }}>
-          Challenges
-        </h2>
+    <section className="challenge-hall" aria-labelledby="challenges-heading">
+      <header className="challenge-hero">
+        <div className="challenge-hero__copy">
+          <span className="challenge-eyebrow">THE FRIENDLY ARENA</span>
+          <h2 id="challenges-heading">Challenges</h2>
+          <p>Put your Points on the line. Accept a challenge to lock the wager until the match ends.</p>
+        </div>
         <button
           type="button"
           disabled={refreshing || submitting}
           onClick={() => void loadChallenges()}
-          style={secondaryButtonStyle}
+          className="btn btn--soft challenge-refresh"
         >
-          {refreshing ? 'Refreshing...' : 'Refresh'}
+          <span aria-hidden="true">↻</span> {refreshing ? 'Refreshing...' : 'Refresh'}
         </button>
-      </div>
+      </header>
 
-      <div aria-live="polite" style={{ marginBottom: '0.5rem', color: '#166534' }}>
+      <div aria-live="polite" className="challenge-announcement">
         {announcement}
       </div>
 
       {error && (
-        <div
-          role="alert"
-          style={{
-            ...cardStyle,
-            backgroundColor: '#fef2f2',
-            borderColor: '#ef4444',
-            color: '#991b1b',
-          }}
-        >
+        <div role="alert" className="feedback feedback--error challenge-feedback">
           {error}
         </div>
       )}
 
-      <div style={cardStyle}>
-        <h3 style={{ marginTop: 0 }}>New challenge</h3>
-        <form onSubmit={(e) => void handleSend(e)}>
-          <label style={fieldStyle} htmlFor="challenge-opponent">
+      {!loading && (
+        <div className="challenge-scoreboard" aria-label="Challenge overview">
+          <div className="challenge-score">
+            <span className="challenge-score__icon" aria-hidden="true">⚔</span>
+            <span className="challenge-score__value">{activeChallenges.length}</span>
+            <span className="challenge-score__label">Active matches</span>
+          </div>
+          <div className="challenge-score">
+            <span className="challenge-score__icon" aria-hidden="true">✉</span>
+            <span className="challenge-score__value">{incomingRequests.length}</span>
+            <span className="challenge-score__label">Awaiting your reply</span>
+          </div>
+          <div className="challenge-score">
+            <span className="challenge-score__icon" aria-hidden="true">♜</span>
+            <span className="challenge-score__value">{sentRequests.length}</span>
+            <span className="challenge-score__label">Sent requests</span>
+          </div>
+        </div>
+      )}
+
+      <div className="challenge-create">
+        <div className="challenge-create__intro">
+          <span className="challenge-create__seal" aria-hidden="true">+</span>
+          <div>
+            <h3>Call a friendly match</h3>
+            <p>Choose a rival, set a Points wager, and agree on a deadline.</p>
+          </div>
+        </div>
+        <form className="challenge-form" onSubmit={(e) => void handleSend(e)}>
+          <label className="field" htmlFor="challenge-opponent">
             Opponent display name
             <input
               id="challenge-opponent"
@@ -339,14 +307,11 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
               value={opponentName}
               onChange={(e) => setOpponentName(e.target.value)}
               aria-describedby="challenge-opponent-hint"
-              style={inputStyle}
+              className="input"
+              autoComplete="off"
             />
           </label>
-          <p id="challenge-opponent-hint" style={{ margin: '-0.4rem 0 0.75rem', fontSize: '0.85rem', color: '#4b5563' }}>
-            Exact display name (case-insensitive).
-          </p>
-
-          <label style={fieldStyle} htmlFor="challenge-wager">
+          <label className="field" htmlFor="challenge-wager">
             Wager (Points)
             <input
               id="challenge-wager"
@@ -357,14 +322,10 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
               value={wagerInput}
               onChange={(e) => setWagerInput(e.target.value)}
               aria-describedby="challenge-wager-hint"
-              style={inputStyle}
+              className="input"
             />
           </label>
-          <p id="challenge-wager-hint" style={{ margin: '-0.4rem 0 0.75rem', fontSize: '0.85rem', color: '#4b5563' }}>
-            Whole number of at least 1 Point. Held only when accepted.
-          </p>
-
-          <label style={fieldStyle} htmlFor="challenge-deadline">
+          <label className="field challenge-form__deadline" htmlFor="challenge-deadline">
             Deadline (your time: {userTimezone})
             <input
               id="challenge-deadline"
@@ -372,61 +333,68 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
               value={deadlineInput}
               onChange={(e) => setDeadlineInput(e.target.value)}
               aria-describedby="challenge-deadline-hint"
-              style={inputStyle}
+              className="input"
             />
           </label>
-          <p id="challenge-deadline-hint" style={{ margin: '-0.4rem 0 0.75rem', fontSize: '0.85rem', color: '#4b5563' }}>
-            {parsedDeadlineUtc ? `= ${formatUtcInstant(parsedDeadlineUtc)}. ` : ''}
-            Must be before {formatUtcInstant(nextUtcMonthStart)}.
-          </p>
-
-          {formError && (
-            <p role="alert" style={{ color: '#991b1b', marginBottom: '0.75rem' }}>
-              {formError}
-            </p>
-          )}
-
-          <button type="submit" disabled={submitting} style={primaryButtonStyle}>
-            {submitting ? 'Sending...' : 'Send challenge'}
+          <button type="submit" disabled={submitting} className="btn btn--primary challenge-submit">
+            {submitting ? 'Sending...' : 'Send challenge'} <span aria-hidden="true">→</span>
           </button>
         </form>
+        <div className="challenge-form__notes">
+          <p id="challenge-opponent-hint">Exact display name; matching ignores letter case.</p>
+          <p id="challenge-wager-hint">Whole Points only, minimum 1. Both wagers are held only when accepted.</p>
+          <p id="challenge-deadline-hint">
+            {parsedDeadlineUtc ? `Your deadline equals ${formatUtcInstant(parsedDeadlineUtc)}. ` : ''}
+            Must be before {formatUtcInstant(nextUtcMonthStart)}.
+          </p>
+        </div>
+        {formError && <p role="alert" className="feedback feedback--error challenge-form__error">{formError}</p>}
       </div>
 
       {loading ? (
-        <p>Loading challenges...</p>
+        <p className="state-box">Loading your challenge board...</p>
       ) : (
         <>
-          <div style={cardStyle}>
-            <h3 style={{ marginTop: 0 }}>Requests for you</h3>
+          <section className="challenge-section" aria-labelledby="incoming-heading">
+            <div className="challenge-section__heading">
+              <div>
+                <span className="challenge-section__kicker">YOUR MOVE</span>
+                <h3 id="incoming-heading">Requests for you</h3>
+              </div>
+              <span className="challenge-count">{incomingRequests.length}</span>
+            </div>
             {incomingRequests.length === 0 ? (
-              <p style={{ marginBottom: 0, color: '#4b5563' }}>No incoming requests.</p>
+              <p className="challenge-empty">No incoming requests. Your next match is waiting to be made.</p>
             ) : (
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              <ul className="challenge-list">
                 {incomingRequests.map((c) => (
-                  <li
-                    key={c.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                      padding: '0.5rem 0',
-                      borderTop: '1px solid #e5e7eb',
-                    }}
-                  >
-                    <div>
-                      <strong>{opponentLabel(c.opponentId)}</strong> · {pluralizePoints(c.wager)} ·
-                      by {formatLocalInstant(c.deadline, userTimezone)} ({formatUtcInstant(c.deadline)})
+                  <li key={c.id} className="challenge-card challenge-card--incoming">
+                    <div className="challenge-card__identity">
+                      <span className="challenge-avatar" aria-hidden="true">
+                        {opponentLabel(c.opponentId).slice(0, 1).toUpperCase()}
+                      </span>
+                      <div>
+                        <strong>{opponentLabel(c.opponentId)}</strong>
+                        <span className="challenge-card__caption">Challenged you</span>
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <div className="challenge-card__wager">
+                      <strong>{pluralizePoints(c.wager)}</strong>
+                      <span>at stake</span>
+                    </div>
+                    <div className="challenge-card__deadline">
+                      <span>Match deadline</span>
+                      <strong>{formatLocalInstant(c.deadline, userTimezone)}</strong>
+                      <small>{formatUtcInstant(c.deadline)}</small>
+                    </div>
+                    <div className="challenge-card__actions">
                       <button
                         type="button"
                         disabled={submitting}
                         onClick={() => setPendingAccept(c)}
-                        style={primaryButtonStyle}
+                        className="btn btn--primary btn--sm"
                       >
-                        Accept
+                        Accept match
                       </button>
                       <button
                         type="button"
@@ -434,7 +402,7 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
                         onClick={() =>
                           void handleAction(() => rejectChallenge(c.id), 'Challenge rejected.')
                         }
-                        style={secondaryButtonStyle}
+                        className="btn btn--soft btn--sm"
                       >
                         Reject
                       </button>
@@ -443,30 +411,36 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
                 ))}
               </ul>
             )}
-          </div>
+          </section>
 
-          <div style={cardStyle}>
-            <h3 style={{ marginTop: 0 }}>Sent by you</h3>
+          <section className="challenge-section" aria-labelledby="sent-heading">
+            <div className="challenge-section__heading">
+              <div>
+                <span className="challenge-section__kicker">OUT IN THE WORLD</span>
+                <h3 id="sent-heading">Sent by you</h3>
+              </div>
+              <span className="challenge-count">{sentRequests.length}</span>
+            </div>
             {sentRequests.length === 0 ? (
-              <p style={{ marginBottom: 0, color: '#4b5563' }}>No pending sent challenges.</p>
+              <p className="challenge-empty">No pending invitations sent.</p>
             ) : (
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              <ul className="challenge-list">
                 {sentRequests.map((c) => (
-                  <li
-                    key={c.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                      padding: '0.5rem 0',
-                      borderTop: '1px solid #e5e7eb',
-                    }}
-                  >
-                    <div>
-                      <strong>{opponentLabel(c.opponentId)}</strong> · {pluralizePoints(c.wager)} ·
-                      by {formatLocalInstant(c.deadline, userTimezone)} ({formatUtcInstant(c.deadline)})
+                  <li key={c.id} className="challenge-card challenge-card--compact">
+                    <div className="challenge-card__identity">
+                      <span className="challenge-avatar challenge-avatar--muted" aria-hidden="true">
+                        {opponentLabel(c.opponentId).slice(0, 1).toUpperCase()}
+                      </span>
+                      <div>
+                        <strong>{opponentLabel(c.opponentId)}</strong>
+                        <span className="challenge-card__caption">Waiting for a reply</span>
+                      </div>
+                    </div>
+                    <span className="challenge-chip">{pluralizePoints(c.wager)}</span>
+                    <div className="challenge-card__deadline">
+                      <span>Reply by</span>
+                      <strong>{formatLocalInstant(c.deadline, userTimezone)}</strong>
+                      <small>{formatUtcInstant(c.deadline)}</small>
                     </div>
                     <button
                       type="button"
@@ -474,7 +448,7 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
                       onClick={() =>
                         void handleAction(() => cancelChallenge(c.id), 'Challenge cancelled.')
                       }
-                      style={secondaryButtonStyle}
+                      className="btn btn--soft btn--sm"
                     >
                       Cancel
                     </button>
@@ -482,45 +456,78 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
                 ))}
               </ul>
             )}
-          </div>
+          </section>
 
-          <div style={cardStyle}>
-            <h3 style={{ marginTop: 0 }}>Active</h3>
+          <section className="challenge-section" aria-labelledby="active-heading">
+            <div className="challenge-section__heading">
+              <div>
+                <span className="challenge-section__kicker">THE MATCH IS ON</span>
+                <h3 id="active-heading">Active matches</h3>
+              </div>
+              <span className="challenge-count">{activeChallenges.length}</span>
+            </div>
             {activeChallenges.length === 0 ? (
-              <p style={{ marginBottom: 0, color: '#4b5563' }}>No active challenges.</p>
+              <p className="challenge-empty">No active matches right now.</p>
             ) : (
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              <ul className="challenge-list challenge-list--grid">
                 {activeChallenges.map((c) => (
-                  <li key={c.id} style={{ padding: '0.5rem 0', borderTop: '1px solid #e5e7eb' }}>
-                    <strong>{opponentLabel(c.opponentId)}</strong> · {pluralizePoints(c.wager)} ·{' '}
-                    {stateLabel(c.displayState)} · ends{' '}
-                    {formatLocalInstant(c.deadline, userTimezone)} ({formatUtcInstant(c.deadline)})
+                  <li key={c.id} className="challenge-active-card">
+                    <span className="challenge-active-card__status"><span aria-hidden="true">●</span> {stateLabel(c.displayState)}</span>
+                    <div className="challenge-active-card__opponent">
+                      <span className="challenge-avatar" aria-hidden="true">
+                        {opponentLabel(c.opponentId).slice(0, 1).toUpperCase()}
+                      </span>
+                      <strong>{opponentLabel(c.opponentId)}</strong>
+                    </div>
+                    <div className="challenge-active-card__stake">
+                      <span>Wager</span>
+                      <strong>{pluralizePoints(c.wager)} each</strong>
+                    </div>
+                    <div className="challenge-active-card__deadline">
+                      Ends {formatLocalInstant(c.deadline, userTimezone)}
+                      <small>{formatUtcInstant(c.deadline)}</small>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </section>
 
-          <div style={cardStyle}>
-            <h3 style={{ marginTop: 0 }}>Past</h3>
+          <section className="challenge-section challenge-section--past" aria-labelledby="past-heading">
+            <div className="challenge-section__heading">
+              <div>
+                <span className="challenge-section__kicker">FROM THE ARCHIVES</span>
+                <h3 id="past-heading">Past challenges</h3>
+              </div>
+              <span className="challenge-count">{pastChallenges.length}</span>
+            </div>
             {pastChallenges.length === 0 ? (
-              <p style={{ marginBottom: 0, color: '#4b5563' }}>No past challenges.</p>
+              <p className="challenge-empty">Your challenge history will appear here.</p>
             ) : (
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              <ul className="challenge-list">
                 {pastChallenges.map((c) => {
                   const outcomeText = resultLabel(c.result);
                   return (
-                    <li key={c.id} style={{ padding: '0.5rem 0', borderTop: '1px solid #e5e7eb' }}>
-                      <strong>{opponentLabel(c.opponentId)}</strong> · {pluralizePoints(c.wager)} ·{' '}
-                      {stateLabel(c.displayState)}
-                      {outcomeText ? ` (${outcomeText})` : ''} ·{' '}
-                      {formatLocalInstant(c.deadline, userTimezone)} ({formatUtcInstant(c.deadline)})
+                    <li key={c.id} className="challenge-card challenge-card--compact challenge-card--past">
+                      <div className="challenge-card__identity">
+                        <span className="challenge-avatar challenge-avatar--muted" aria-hidden="true">
+                          {opponentLabel(c.opponentId).slice(0, 1).toUpperCase()}
+                        </span>
+                        <div>
+                          <strong>{opponentLabel(c.opponentId)}</strong>
+                          <span className="challenge-card__caption">{formatLocalInstant(c.deadline, userTimezone)}</span>
+                        </div>
+                      </div>
+                      <span className="challenge-chip">{pluralizePoints(c.wager)}</span>
+                      <span className={`challenge-result${c.result === 'WON' ? ' challenge-result--won' : c.result === 'LOST' ? ' challenge-result--lost' : ''}`}>
+                        {outcomeText ?? stateLabel(c.displayState)}
+                      </span>
                     </li>
                   );
                 })}
               </ul>
             )}
-          </div>
+          </section>
         </>
       )}
 
@@ -529,29 +536,19 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="accept-challenge-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(17, 24, 39, 0.6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem',
-            zIndex: 50,
-          }}
+          className="challenge-dialog"
         >
-          <div style={{ ...cardStyle, maxWidth: '24rem', width: '100%', marginBottom: 0 }}>
-            <h3 id="accept-challenge-title" style={{ marginTop: 0 }}>
-              Accept challenge?
-            </h3>
-            <p>
+          <div className="challenge-dialog__card">
+            <span className="challenge-dialog__crest" aria-hidden="true">⚔</span>
+            <h3 id="accept-challenge-title">Accept challenge?</h3>
+            <p className="challenge-dialog__copy">
               Accepting holds {pluralizePoints(pendingAccept.wager)} from you and from{' '}
               <strong>{opponentLabel(pendingAccept.opponentId)}</strong> until{' '}
               {formatLocalInstant(pendingAccept.deadline, userTimezone)} (
               {formatUtcInstant(pendingAccept.deadline)}). The Student who earns more Points before
               then wins both.
             </p>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div className="challenge-dialog__actions">
               <button
                 ref={confirmAcceptBtnRef}
                 type="button"
@@ -559,7 +556,7 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
                 onClick={() =>
                   void handleAction(() => acceptChallenge(pendingAccept.id), 'Challenge accepted.')
                 }
-                style={primaryButtonStyle}
+                className="btn btn--primary"
               >
                 {submitting ? 'Accepting...' : 'Confirm accept'}
               </button>
@@ -567,7 +564,7 @@ export function ChallengesPage({ userTimezone }: { userTimezone: string }) {
                 type="button"
                 disabled={submitting}
                 onClick={() => setPendingAccept(null)}
-                style={secondaryButtonStyle}
+                className="btn btn--soft"
               >
                 Cancel
               </button>

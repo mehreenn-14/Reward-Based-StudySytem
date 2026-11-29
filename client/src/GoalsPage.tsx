@@ -65,7 +65,7 @@ function GoalRow({
   }
 
   return (
-    <li className="ancient-goal-item">
+    <li className={`ancient-goal-item${editing ? ' ancient-goal-item--editing' : ''}`}>
       {editing ? (
         <form className="inline-edit-form ancient-goal-form" onSubmit={(e) => void handleSave(e)}>
           <label className="field">
@@ -258,6 +258,13 @@ export function GoalsPage() {
               Write motivational objectives to keep in mind. Long-Term Goals earn no Points or
               Coins.
             </p>
+            <div className="ancient-scroll__ledger" aria-live="polite">
+              <span className="ancient-scroll__ledger-seal" aria-hidden="true">❖</span>
+              <span className="ancient-scroll__ledger-count">
+                {loading ? 'Gathering your goals...' : `${goals.length} ${goals.length === 1 ? 'intention' : 'intentions'} on your scroll`}
+              </span>
+              <span className="ancient-scroll__ledger-note">A quiet reminder, not a reward.</span>
+            </div>
 
             {error && (
               <p role="alert" className="feedback feedback--error">
@@ -266,6 +273,10 @@ export function GoalsPage() {
             )}
 
             <form className="ancient-scroll__form" onSubmit={(e) => void handleCreate(e)}>
+              <div className="ancient-scroll__form-heading">
+                <strong>Write your next intention</strong>
+                <span>Make it personal, clear, and worth returning to.</span>
+              </div>
               <label className="field ancient-scroll__label">
                 New goal (1–{GOAL_TEXT_MAX_LENGTH} characters)
                 <textarea
