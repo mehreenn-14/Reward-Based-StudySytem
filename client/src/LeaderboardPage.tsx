@@ -123,28 +123,22 @@ export function LeaderboardPage({
         : 'lb-status lb-status--connecting';
 
   return (
-    <section className="glass-panel imperial-board" aria-live="polite">
-      <div className="imperial-board__crest">
-        <div className="imperial-board__ornament" aria-hidden="true">
-          <svg viewBox="0 0 220 26" width="200" height="24" fill="none">
-            <path d="M8 13 H78 M142 13 H212" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            <path
-              d="M86 13 C92 4, 102 4, 110 13 C118 4, 128 4, 134 13 C128 22, 118 22, 110 13 C102 22, 92 22, 86 13 Z"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              fill="rgba(225, 169, 72, 0.3)"
-            />
-            <circle cx="110" cy="13" r="3.5" fill="currentColor" />
-          </svg>
-        </div>
-
-        <div className="imperial-board__title-row">
-          <h2 className="imperial-board__title">Leaderboard</h2>
+    <section className="lb-scroll" aria-live="polite" aria-label="Leaderboard">
+      <div className="lb-scroll__top">
+        <img
+          src="/images/leaderboard-scroll-top.png"
+          width={493}
+          height={280}
+          alt=""
+          aria-hidden="true"
+        />
+        <div className="lb-scroll__head">
+          <h2 className="lb-scroll__title">Leaderboard</h2>
           <span className={statusClass}>{status}</span>
         </div>
       </div>
 
-      <div className="imperial-board__body">
+      <div className="lb-scroll__body">
         {error && (
           <p role="alert" className="feedback feedback--error">
             {error}
@@ -220,6 +214,16 @@ export function LeaderboardPage({
             })}
           </ol>
         )}
+      </div>
+
+      <div className="lb-scroll__bottom">
+        <img
+          src="/images/leaderboard-scroll-bottom.png"
+          width={493}
+          height={176}
+          alt=""
+          aria-hidden="true"
+        />
       </div>
     </section>
   );

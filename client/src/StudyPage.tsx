@@ -204,9 +204,6 @@ function StreakCard({
                 </p>
               )}
 
-              <p className="study-card__date" style={{ margin: 0 }}>
-                Counts when you pause or stop the timer.
-              </p>
             </div>
           )}
 
@@ -243,7 +240,7 @@ function StreakCard({
               </button>
             </div>
             <p id="streak-minimum-help" className="study-card__date" style={{ margin: '0.45rem 0 0' }}>
-              {minLimit} to {maxLimit}. A change applies from today and does not change earlier days.
+              {minLimit} to {maxLimit} minutes.
             </p>
             {formError && (
               <p role="alert" className="feedback feedback--error" style={{ marginTop: '0.6rem', marginBottom: 0 }}>
@@ -315,6 +312,7 @@ export function StudyPage({
   const [streakData, setStreakData] = useState<StreakData | null>(null);
   const [streakLoading, setStreakLoading] = useState(true);
   const [streakError, setStreakError] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmationTriggeredZeroRef = useRef(false);
@@ -633,6 +631,17 @@ export function StudyPage({
         {announcement}
       </div>
 
+      <div className="study-helpbar">
+        <span className="study-helpbar__seal" aria-hidden="true">時</span>
+        <button
+          type="button"
+          className="btn btn--secondary btn--sm"
+          aria-haspopup="dialog"
+          onClick={() => setHelpOpen(true)}
+        >
+          Instructions
+        </button>
+      </div>
       {interruptedNotice && (
         <div role="status" className="feedback feedback--warning">
           Your last session was interrupted. Time up to{' '}
@@ -660,10 +669,6 @@ export function StudyPage({
 
       {!activeSession ? (
         <div className="study-card">
-          <p className="study-card__copy">
-            Start a study session to track your time. You can pause and resume within the same local
-            day ({userTimezone}).
-          </p>
           <p className="study-card__total">
             Today&apos;s study total ({stateData?.localDate ?? ''}):{' '}
             <strong>{stateData?.todayMinutes ?? 0} min</strong>
@@ -782,6 +787,55 @@ export function StudyPage({
         onUpdated={setStreakData}
       />
 
+      {helpOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="study-help-title"
+          onClick={() => setHelpOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setHelpOpen(false);
+          }}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-panel__header">
+              <h3 id="study-help-title">How the study timer works</h3>
+            </div>
+            <div className="modal-panel__body">
+              <ul className="study-help__list">
+                <li>
+                  Start a session to track your time. You can pause and resume within the same
+                  local day ({userTimezone}).
+                </li>
+                <li>Time is paid in Coins and Points when you pause or stop the timer.</li>
+                <li>
+                  A session that crosses local midnight is split at midnight; a paused session
+                  cannot resume on a later day.
+                </li>
+                <li>The timer keeps counting while the tab is in the background.</li>
+                <li>
+                  After 180 continuous minutes you are asked to confirm; without a reply within 5
+                  minutes the session stops at 180 minutes.
+                </li>
+                <li>
+                  If the page loses contact for 3 minutes the session is interrupted and counted
+                  up to the last heartbeat.
+                </li>
+                <li>
+                  Streak: a day counts when you study at least your daily minimum. A change applies
+                  from today and does not change earlier days.
+                </li>
+              </ul>
+              <div className="modal-panel__actions">
+                <button type="button" autoFocus className="btn btn--primary" onClick={() => setHelpOpen(false)}>
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {confirmation && (
         <div
           className="modal-backdrop"
