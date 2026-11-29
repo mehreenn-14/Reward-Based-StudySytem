@@ -1,0 +1,995 @@
+/*
+ * Illustrated Art Layer (presentation only)
+ * - Artwork buttons (btn-red-pill, btn-teal-crest, btn-red-swirl, btn-teal-cloud)
+ * - Login: QUILL QUEST + quill and the login scroll
+ * - Leaderboard: Chinese hanging scroll
+ * - Reward Store: shopfront, shelves and item action dialog
+ * Loaded after the other stylesheets so it refines (never replaces) their class names.
+ */
+
+/* ==========================================================================
+   Artwork Buttons
+   Each variant is a 3-slice border-image: the ornamental end caps keep their
+   proportions (cap width scales with the button height) and the middle stretches.
+   --h is the button height in px; caps = slice * h / image-height.
+   ========================================================================== */
+
+.btn:not(.btn--link):not(.btn-complete-check) {
+  --h: 46;
+  --art: url('/images/btn-red-pill.png');
+  --img-h: 76;
+  --sl: 56;
+  --sr: 56;
+  --capl: calc(var(--sl) * var(--h) / var(--img-h) * 1px);
+  --capr: calc(var(--sr) * var(--h) / var(--img-h) * 1px);
+
+  box-sizing: border-box;
+  height: calc(var(--h) * 1px);
+  min-height: 0;
+  min-width: calc(var(--h) * 3.1px);
+  padding: 0 0.25rem;
+  overflow: visible;
+  border-radius: 0;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 var(--capr) 0 var(--capl);
+  border-image-source: var(--art);
+  border-image-slice: 0 var(--sr) 0 var(--sl) fill;
+  border-image-width: 0 var(--capr) 0 var(--capl);
+  border-image-repeat: stretch;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  color: var(--color-peach-cream);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px rgba(33, 17, 10, 0.75);
+  filter: drop-shadow(0 4px 5px rgba(33, 17, 10, 0.35));
+}
+
+/* Variant artwork */
+.btn.btn--primary:not(.btn--link):not(.btn-complete-check) {
+  --art: url('/images/btn-red-swirl.png');
+  --img-h: 88;
+  --sl: 118;
+  --sr: 106;
+  min-width: calc(var(--h) * 4.1px);
+}
+
+.btn.btn--accent:not(.btn--link):not(.btn-complete-check) {
+  --art: url('/images/btn-red-swirl.png');
+  --img-h: 88;
+  --sl: 118;
+  --sr: 106;
+  min-width: calc(var(--h) * 4.1px);
+  color: var(--color-bark-ink);
+  text-shadow: 0 1px 1px rgba(255, 246, 234, 0.5);
+  filter: hue-rotate(38deg) saturate(1.5) brightness(1.35) drop-shadow(0 4px 5px rgba(33, 17, 10, 0.35));
+}
+
+.btn.btn--secondary:not(.btn--link):not(.btn-complete-check) {
+  --art: url('/images/btn-teal-cloud.png');
+  --img-h: 101;
+  --sl: 78;
+  --sr: 78;
+}
+
+.btn.btn--danger:not(.btn--link):not(.btn-complete-check) {
+  --art: url('/images/btn-red-swirl.png');
+  --img-h: 88;
+  --sl: 118;
+  --sr: 106;
+  min-width: calc(var(--h) * 4.1px);
+}
+
+/* Soft / Cancel uses the crest button as a full centered image so its top crest
+   stays centered and proportional instead of stretching inside border-image. */
+.btn.btn--soft:not(.btn--link):not(.btn-complete-check) {
+  --h: 52;
+  border-width: 0;
+  border-image: none;
+  background: url('/images/btn-teal-crest.png') center / 100% 100% no-repeat;
+  padding: calc(var(--h) * 0.22px) 1.35rem 0;
+  min-width: calc(var(--h) * 3.1px);
+}
+
+/* Compact size */
+.btn--sm:not(.btn--link):not(.btn-complete-check) {
+  --h: 40;
+  font-size: 0.88rem;
+}
+
+.btn--sm.btn--soft:not(.btn--link):not(.btn-complete-check) {
+  --h: 50;
+}
+
+.btn--lg:not(.btn--link):not(.btn-complete-check) {
+  --h: 56;
+  font-size: 1.05rem;
+}
+
+.btn--lg.btn--soft:not(.btn--link):not(.btn-complete-check) {
+  --h: 66;
+}
+
+.btn--full:not(.btn--link):not(.btn-complete-check) {
+  width: 100%;
+}
+
+/* Remove the old gloss and sweep effects on artwork buttons */
+.btn:not(.btn--link):not(.btn-complete-check)::before {
+  display: none;
+}
+
+.btn:not(.btn--link):not(.btn-complete-check):not(.btn--loading)::after,
+.btn:not(.btn--link):not(.btn-complete-check):not(.btn--loading):hover:not(:disabled)::after {
+  content: none;
+  animation: none;
+}
+
+/* Interaction states */
+.btn:not(.btn--link):not(.btn-complete-check):hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.1) drop-shadow(0 6px 7px rgba(33, 17, 10, 0.4));
+}
+
+.btn.btn--accent:not(.btn--link):not(.btn-complete-check):hover:not(:disabled) {
+  filter: hue-rotate(38deg) saturate(1.5) brightness(1.45) drop-shadow(0 6px 7px rgba(33, 17, 10, 0.4));
+}
+
+.btn:not(.btn--link):not(.btn-complete-check):active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
+  filter: brightness(0.92) drop-shadow(0 2px 3px rgba(33, 17, 10, 0.4));
+}
+
+.btn:not(.btn--link):not(.btn-complete-check):focus-visible {
+  box-shadow: none;
+  outline: 3px solid var(--color-peach-cream);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.btn:not(.btn--link):not(.btn-complete-check):disabled {
+  opacity: 0.55;
+  filter: saturate(0.4) drop-shadow(0 2px 3px rgba(33, 17, 10, 0.25));
+}
+
+/* ==========================================================================
+   Login: QUILL QUEST + quill and the login scroll
+   ========================================================================== */
+
+.auth-stage {
+  max-width: min(100%, 580px);
+}
+
+.auth-hero {
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem;
+  padding-top: 0;
+  margin-bottom: 0.15rem;
+  width: 100%;
+}
+
+.auth-hero-title {
+  padding: 0.35rem 1.4rem 0.4rem;
+  font-size: clamp(1.55rem, 6vw, 2.75rem);
+  white-space: nowrap;
+  animation-delay: 150ms;
+}
+
+.auth-hero-title__text::after {
+  display: none;
+}
+
+.auth-quill {
+  flex: 0 0 auto;
+  width: clamp(40px, 9.5vw, 66px);
+  height: auto;
+  margin-left: -0.1rem;
+  transform-origin: 20% 92%;
+  filter: drop-shadow(0 8px 10px rgba(33, 17, 10, 0.5));
+  opacity: 0;
+  animation:
+    qq-quill-in 650ms cubic-bezier(0.22, 1.2, 0.36, 1) 450ms forwards,
+    qq-quill-sway 4.6s ease-in-out 1200ms infinite;
+  pointer-events: none;
+  user-select: none;
+}
+
+@keyframes qq-quill-in {
+  0% {
+    opacity: 0;
+    transform: translate(-26px, -12px) rotate(-30deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(6deg);
+  }
+}
+
+@keyframes qq-quill-sway {
+  0%,
+  100% {
+    transform: rotate(6deg);
+  }
+  50% {
+    transform: rotate(-6deg) translateY(-2px);
+  }
+}
+
+/* The scroll: top and bottom are images, the middle stretches to the form */
+.auth-scroll {
+  container-type: inline-size;
+  width: min(100%, 450px);
+  display: flex;
+  flex-direction: column;
+  animation-delay: 600ms;
+  filter: drop-shadow(0 18px 26px rgba(33, 17, 10, 0.45));
+}
+
+.auth-scroll__top,
+.auth-scroll__bottom {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.auth-scroll__top {
+  margin-bottom: -1px;
+}
+
+.auth-scroll__bottom {
+  margin-top: -1px;
+}
+
+.auth-scroll .auth-scroll__body {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0.3rem 15.5cqw 0.2rem;
+  border-radius: 0;
+  background: url('/images/login-scroll-mid.png') center / 100% 100% no-repeat;
+  color: var(--color-bark-ink);
+}
+
+.auth-scroll .auth-card::before {
+  display: none;
+}
+
+.auth-scroll .auth-card__subtitle {
+  margin-bottom: 0.6rem;
+  color: var(--color-rose-darker);
+  text-shadow: 0 1px 0 rgba(255, 246, 234, 0.6);
+}
+
+.auth-scroll .field {
+  color: var(--color-bark-ink);
+}
+
+.auth-scroll .auth-card__links {
+  border-top-color: rgba(90, 54, 36, 0.35);
+}
+
+.auth-scroll .btn--link {
+  color: var(--color-rose-darker);
+  text-shadow: none;
+  filter: none;
+}
+
+.auth-scroll .auth-card__actions {
+  align-items: center;
+}
+
+.auth-scroll .auth-card__actions .btn--full {
+  width: 100%;
+}
+
+@media (max-width: 560px) {
+  .auth-scroll {
+    width: 100%;
+  }
+
+  .auth-scroll .auth-scroll__body {
+    padding-inline: 14cqw;
+  }
+}
+
+/* ==========================================================================
+   Leaderboard: Chinese hanging scroll
+   ========================================================================== */
+
+.lb-scroll {
+  container-type: inline-size;
+  position: relative;
+  width: min(100%, 700px);
+  margin: 0 auto;
+  filter: drop-shadow(0 18px 26px rgba(33, 17, 10, 0.42));
+}
+
+.lb-scroll__top {
+  position: relative;
+  line-height: 0;
+}
+
+.lb-scroll__top img,
+.lb-scroll__bottom img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lb-scroll__top img {
+  margin-bottom: -1px;
+}
+
+.lb-scroll__bottom img {
+  margin-top: -1px;
+}
+
+.lb-scroll__head {
+  position: absolute;
+  left: 21cqw;
+  right: 21cqw;
+  top: 24cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  line-height: 1.2;
+}
+
+.lb-scroll__title {
+  margin: 0;
+  font-size: clamp(1.5rem, 5.6cqw, 2.35rem);
+  color: var(--color-rose-darker);
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 0 rgba(255, 246, 234, 0.7);
+}
+
+.lb-scroll__head .lb-status {
+  border: 1px solid var(--color-golden-deep);
+}
+
+/* The body stretches between the two images; only its straight edges stretch */
+.lb-scroll__body {
+  box-sizing: border-box;
+  min-height: 3rem;
+  padding: 0.1rem 1.25cqw 0.4rem;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 22.3cqw 5.07cqw 22.3cqw;
+  border-image: url('/images/leaderboard-scroll-mid.png') 0 110 25 110 fill / 0 22.3cqw 5.07cqw 22.3cqw
+    stretch;
+  color: var(--color-bark-ink);
+}
+
+.lb-scroll .state-box {
+  background: rgba(255, 250, 238, 0.55);
+  border-color: rgba(154, 58, 71, 0.45);
+  font-size: 0.95rem;
+}
+
+.lb-scroll .lb-list {
+  gap: 0.5rem;
+}
+
+.lb-scroll .lb-row {
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(255, 250, 236, 0.5);
+  border: 1px solid rgba(154, 58, 71, 0.38);
+  box-shadow: inset 0 0 0 2px rgba(255, 252, 240, 0.55);
+}
+
+.lb-scroll .lb-row--rank-1 {
+  background: linear-gradient(90deg, rgba(255, 238, 190, 0.8) 0%, rgba(255, 248, 224, 0.7) 100%);
+  border: 1.5px solid var(--color-golden-deep);
+}
+
+.lb-scroll .lb-row--rank-2 {
+  background: linear-gradient(90deg, rgba(236, 244, 243, 0.78) 0%, rgba(255, 250, 238, 0.66) 100%);
+  border: 1.5px solid var(--color-stream-teal);
+}
+
+.lb-scroll .lb-row--rank-3 {
+  background: linear-gradient(90deg, rgba(248, 226, 204, 0.8) 0%, rgba(255, 248, 236, 0.66) 100%);
+  border: 1.5px solid var(--color-warm-brown);
+}
+
+.lb-scroll .lb-row--self {
+  background: rgba(255, 232, 224, 0.85);
+  border: 2px solid var(--color-rose-deep);
+  box-shadow: 0 0 0 2px rgba(154, 58, 71, 0.16);
+}
+
+/* Red wax-seal rank medallions on the scroll */
+.lb-scroll .lb-rank {
+  width: 36px;
+  height: 36px;
+  font-size: 0.95rem;
+  background: radial-gradient(circle at 35% 30%, #c4525e 0%, var(--color-rose-deep) 55%, var(--color-rose-darker) 100%);
+  border: 1.5px solid var(--color-golden);
+  color: var(--color-peach-cream);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 2px 5px rgba(33, 17, 10, 0.3);
+}
+
+.lb-scroll .lb-rank--gold,
+.lb-scroll .lb-rank--silver,
+.lb-scroll .lb-rank--bronze {
+  width: 40px;
+  height: 40px;
+  color: var(--color-bark-ink);
+}
+
+.lb-scroll .lb-rank--gold {
+  background: linear-gradient(180deg, #fff1b8 0%, #e1a948 55%, #b57a1e 100%);
+  border-color: var(--color-trunk-brown);
+}
+
+.lb-scroll .lb-rank--silver {
+  background: linear-gradient(180deg, #f4f8f7 0%, #b9ccc9 60%, #7d9693 100%);
+  border-color: var(--color-teal-deep);
+}
+
+.lb-scroll .lb-rank--bronze {
+  background: linear-gradient(180deg, #f3cfb2 0%, #c88b5a 60%, #8c532c 100%);
+  border-color: var(--color-trunk-brown);
+}
+
+.lb-scroll .lb-name {
+  font-size: 0.98rem;
+}
+
+/* Points are written in ink rather than a pill */
+.lb-scroll .lb-points-pill {
+  min-height: 0;
+  padding: 0.1rem 0.15rem;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid var(--color-golden);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--color-rose-darker);
+  font-size: 1rem;
+}
+
+.lb-scroll .lb-gap {
+  color: var(--color-rose-deep);
+}
+
+.lb-scroll .feedback {
+  font-size: 0.88rem;
+}
+
+@media (max-width: 600px) {
+  /* The scroll art has transparent side margins, so widen it past the viewport */
+  .lb-scroll {
+    width: 128vw;
+    max-width: none;
+    margin-inline: calc((100% - 128vw) / 2);
+  }
+
+  .lb-scroll__body {
+    padding-inline: 0;
+  }
+
+  .lb-scroll .lb-row {
+    padding: 0.4rem 0.5rem;
+    gap: 0.45rem;
+  }
+
+  .lb-scroll .lb-rank {
+    width: 32px;
+    height: 32px;
+    font-size: 0.85rem;
+  }
+
+  .lb-scroll .lb-rank--gold,
+  .lb-scroll .lb-rank--silver,
+  .lb-scroll .lb-rank--bronze {
+    width: 36px;
+    height: 36px;
+  }
+
+  .lb-scroll .lb-name {
+    font-size: 0.9rem;
+  }
+
+  .lb-scroll .lb-points-pill {
+    font-size: 0.9rem;
+  }
+}
+
+/* ==========================================================================
+   Reward Store: shopfront, shelves and item dialog
+   ========================================================================== */
+
+.shop {
+  max-width: 940px;
+  margin: 0 auto;
+}
+
+/* Striped awning with scalloped edge */
+.shop-awning {
+  position: relative;
+  height: 54px;
+  border-radius: 14px 14px 0 0;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-rose-deep) 0,
+    var(--color-rose-deep) 48px,
+    var(--color-rice-paper) 48px,
+    var(--color-rice-paper) 96px
+  );
+  box-shadow: 0 -2px 0 var(--color-golden), inset 0 -10px 14px rgba(33, 17, 10, 0.2);
+}
+
+.shop-awning::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 24px;
+  background:
+    radial-gradient(circle at 24px 0, var(--color-rose-deep) 23px, transparent 24px) 0 0 / 96px 24px repeat-x,
+    radial-gradient(circle at 72px 0, var(--color-rice-paper) 23px, transparent 24px) 0 0 / 96px 24px repeat-x;
+  filter: drop-shadow(0 6px 4px rgba(33, 17, 10, 0.3));
+}
+
+.shop-front {
+  position: relative;
+  padding: 2.4rem 1.4rem 1.4rem;
+  border-radius: 0 0 22px 22px;
+  background:
+    linear-gradient(180deg, rgba(74, 45, 29, 0.97) 0%, rgba(48, 28, 17, 0.97) 100%);
+  border: 2px solid var(--color-golden);
+  border-top: 0;
+  box-shadow: 0 22px 46px rgba(33, 17, 10, 0.4);
+}
+
+/* Hanging sign using the red swirl artwork */
+.shop-sign {
+  --h: 64;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 420px);
+  height: calc(var(--h) * 1px);
+  margin: -2.9rem auto 1.2rem;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 calc(118 * var(--h) / 88 * 1px);
+  border-image: url('/images/btn-red-swirl.png') 0 118 0 118 fill / 0 calc(118 * var(--h) / 88 * 1px) stretch;
+  filter: drop-shadow(0 8px 8px rgba(33, 17, 10, 0.5));
+}
+
+.shop-sign__title {
+  margin: 0;
+  color: var(--color-peach-cream);
+  font-size: clamp(1.45rem, 3.4vw, 1.9rem);
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 3px rgba(33, 17, 10, 0.7);
+  white-space: nowrap;
+}
+
+/* Wooden ledger board for stocking a new item */
+.shop-stock {
+  margin-bottom: 1.3rem;
+  padding: 0.9rem 1.1rem 0.95rem;
+  border-radius: 14px;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0) 0 22px, rgba(0, 0, 0, 0.06) 22px 24px),
+    linear-gradient(180deg, #9a6a3f 0%, #7b4f2b 100%);
+  border: 2px solid var(--color-golden-deep);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.4), 0 6px 14px rgba(0, 0, 0, 0.3);
+}
+
+.shop-stock__label {
+  margin: 0 0 0.55rem;
+  font-family: var(--font-heading);
+  font-size: 1.4rem;
+  color: var(--color-peach-cream);
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 3px rgba(33, 17, 10, 0.6);
+}
+
+.shop-stock .create-form {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.shop-stock .field {
+  color: var(--color-peach-cream);
+  text-shadow: 0 1px 2px rgba(33, 17, 10, 0.7);
+}
+
+.shop-stock .btn {
+  margin-top: 0.15rem;
+}
+
+.shop .feedback {
+  margin-bottom: 1rem;
+}
+
+/* Shelves: a deterministic row height lets each row's plank be drawn as a gradient */
+.shop-cabinet {
+  padding: 1.1rem 0.9rem 0;
+  border-radius: 14px;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0) 0 60px, rgba(0, 0, 0, 0.08) 60px 62px),
+    linear-gradient(180deg, #3a2316 0%, #4d2f1d 100%);
+  box-shadow: inset 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+
+.shop-shelves {
+  --row: 164px;
+  --plank: 26px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-auto-rows: var(--row);
+  row-gap: var(--plank);
+  column-gap: 1rem;
+  padding: 0.2rem 0.3rem var(--plank);
+  margin: 0;
+  list-style: none;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent var(--row),
+    #d09a5f var(--row),
+    #d09a5f calc(var(--row) + 4px),
+    #9b6a3c calc(var(--row) + 4px),
+    #7a4d2b calc(var(--row) + var(--plank) - 3px),
+    rgba(0, 0, 0, 0.35) calc(var(--row) + var(--plank) - 3px),
+    rgba(0, 0, 0, 0.35) calc(var(--row) + var(--plank))
+  );
+  background-origin: content-box;
+}
+
+.shop-shelves > li {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+/* A product box standing on the shelf; it is a real button that opens the action dialog */
+.shop-item {
+  position: relative;
+  width: 100%;
+  height: calc(var(--row) - 8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.65rem 0.55rem 0.6rem;
+  border-radius: 10px 10px 4px 4px;
+  border: 1.5px solid var(--color-gold-rim);
+  background: linear-gradient(180deg, var(--color-rice-paper) 0%, #f2dcb8 100%);
+  color: var(--color-bark-ink);
+  font-family: var(--font-body);
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 244, 228, 0.65),
+    0 6px 8px rgba(0, 0, 0, 0.4);
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.shop-item:hover,
+.shop-item:focus-visible {
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 0 0 3px rgba(255, 244, 228, 0.8),
+    0 12px 14px rgba(0, 0, 0, 0.45);
+}
+
+.shop-item:focus-visible {
+  outline: 3px solid var(--color-peach-cream);
+  outline-offset: 3px;
+}
+
+.shop-item__icon {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 auto;
+  color: var(--color-rose-deep);
+}
+
+.shop-item__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
+
+.shop-item .cost-pill {
+  min-height: 28px;
+  min-width: 0;
+  padding: 0.1rem 0.7rem;
+  font-size: 0.88rem;
+}
+
+.shop-empty {
+  margin: 0 0 1.1rem;
+  background: rgba(255, 246, 234, 0.9);
+}
+
+/* Item action dialog (Buy / Edit / Delete) uses the shared scroll modal */
+.shop-dialog__price {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+  font-weight: 700;
+}
+
+.shop-dialog__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.shop-dialog__actions--row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.shop-dialog__confirm {
+  margin: 0 0 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--color-error-text);
+}
+
+@media (max-width: 480px) {
+  .shop-front {
+    padding: 2.3rem 0.8rem 1rem;
+  }
+
+  .shop-shelves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.7rem;
+  }
+
+  .shop-sign {
+    width: 100%;
+  }
+
+  .shop-sign__title {
+    font-size: 1.3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-quill {
+    animation: none;
+    opacity: 1;
+    transform: rotate(6deg);
+  }
+
+  .shop-item,
+  .shop-item:hover,
+  .shop-item:focus-visible {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   Round 2: centred title, classy inputs, flush sidebar, ancient timer
+   ========================================================================== */
+
+.auth-hero__row {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-hero__row .auth-quill {
+  position: absolute;
+  left: 100%;
+  top: -14px;
+  margin-left: 0.2rem;
+  width: clamp(36px, 8vw, 62px);
+}
+
+@media (max-width: 560px) {
+  .auth-hero__row .auth-quill {
+    left: auto;
+    right: -14px;
+    top: -26px;
+    width: 34px;
+  }
+}
+
+/* Inputs: lacquered-frame parchment fields with a gold inner rule */
+.input,
+.select,
+.textarea {
+  border-radius: 10px;
+  border: 1.5px solid var(--color-trunk-brown);
+  background-image: linear-gradient(180deg, rgba(255, 252, 244, 0.98) 0%, rgba(250, 232, 202, 0.96) 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(90, 54, 36, 0.18),
+    inset 0 0 0 3px rgba(255, 248, 232, 0.85),
+    inset 0 0 0 4px rgba(225, 169, 72, 0.55),
+    0 2px 0 rgba(255, 246, 234, 0.6);
+  padding: 12px 18px;
+  font-family: var(--font-heading), var(--font-body);
+  letter-spacing: 0.02em;
+}
+
+.input--pill,
+.select--pill {
+  border-radius: 12px;
+  padding-left: 1.2rem;
+  padding-right: 1.2rem;
+}
+
+.select {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%239a3a47' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, rgba(255, 252, 244, 0.98) 0%, rgba(250, 232, 202, 0.96) 100%);
+  background-repeat: no-repeat, no-repeat;
+  background-position: right 14px center, 0 0;
+  background-size: 18px 18px, 100% 100%;
+}
+
+.input:hover:not(:disabled),
+.select:hover:not(:disabled),
+.textarea:hover:not(:disabled) {
+  border-color: var(--color-rose-deep);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  background-color: var(--color-rice-paper);
+  border: 1.5px solid var(--color-rose-deep);
+  box-shadow:
+    inset 0 2px 5px rgba(90, 54, 36, 0.14),
+    inset 0 0 0 3px rgba(255, 248, 232, 0.9),
+    inset 0 0 0 4px var(--color-golden),
+    0 0 0 3px rgba(225, 169, 72, 0.55),
+    0 0 18px rgba(225, 169, 72, 0.6);
+}
+
+.auth-scroll .field {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  color: var(--color-rose-darker);
+}
+
+.shop-stock .input,
+.shop-stock .select {
+  border-color: var(--color-bark-ink);
+}
+
+/* Sidebar touches the left viewport edge (desktop) */
+@media (min-width: 768px) {
+  .rail-sidebar {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100vh;
+    border-radius: 0 30px 30px 0;
+  }
+
+  .rail-sidebar::before {
+    border-left: 0;
+    border-radius: 0 30px 30px 0;
+  }
+
+  .app-shell {
+    padding-left: calc(108px + 1.6rem);
+  }
+}
+
+/* Study: ancient bronze-and-lacquer timer plaque */
+.study-helpbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.study-helpbar__seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #b24654 0%, var(--color-rose-darker) 100%);
+  border: 1.5px solid var(--color-golden);
+  color: var(--color-peach-cream);
+  font-size: 1.2rem;
+  transform: rotate(-4deg);
+  box-shadow: inset 0 0 0 2px rgba(255, 246, 234, 0.25), 0 3px 8px rgba(33, 17, 10, 0.35);
+}
+
+.study-timer__display {
+  position: relative;
+  padding: 0.9rem 0.5rem;
+  border-radius: 10px;
+  border: 2px solid var(--color-golden-deep);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(225, 169, 72, 0.22) 0%, transparent 70%),
+    linear-gradient(180deg, #4a2d1d 0%, #261409 100%);
+  box-shadow:
+    inset 0 0 0 4px rgba(33, 17, 10, 0.9),
+    inset 0 0 0 5.5px rgba(225, 169, 72, 0.7),
+    0 10px 20px rgba(33, 17, 10, 0.35);
+  color: var(--color-golden-light);
+  font-family: var(--font-heading), serif;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-shadow: 0 0 14px rgba(225, 169, 72, 0.6), 0 2px 2px rgba(0, 0, 0, 0.6);
+}
+
+.study-timer__display::before,
+.study-timer__display::after {
+  content: '◆';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.8rem;
+  color: var(--color-golden);
+  text-shadow: none;
+}
+
+.study-timer__display::before {
+  left: 0.9rem;
+}
+
+.study-timer__display::after {
+  right: 0.9rem;
+}
+
+.study-timer__display--paused {
+  color: var(--color-blush);
+  text-shadow: 0 2px 2px rgba(0, 0, 0, 0.6);
+}
+
+.study-help__list {
+  margin: 0 0 1rem;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.study-help__list li::marker {
+  color: var(--color-rose-deep);
+}
+
+.study-card.item-row {
+  border: 1.5px solid var(--color-gold-rim);
+  box-shadow: inset 0 0 0 3px rgba(255, 244, 228, 0.65), 0 4px 12px rgba(33, 17, 10, 0.1);
+}
