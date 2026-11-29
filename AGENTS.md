@@ -2,7 +2,7 @@
 
 This file tells you **what to do and what not to do**. The *why* lives in `architecture.md` and the ADRs. Work inside the architecture below; do not invent a structure of your own.
 
-Updated for PRD Revision 4 and ADR-001 to ADR-006 (all Accepted; ADR-001 to ADR-005 at revision 4, ADR-006 at revision 2).
+Updated for PRD Revision 5 and ADR-001 to ADR-007 (all Accepted; ADR-001 at revision 5, ADR-002 to ADR-005 at revision 4, ADR-006 at revision 2).
 
 ---
 
@@ -17,6 +17,7 @@ A web-based student productivity platform (browser only, no offline mode).
 - Students challenge each other with Points wagers (escrowed).
 - A leaderboard (top 10 plus the viewer's own row) updates live (Server-Sent Events).
 - Email reminders are sent on Student-defined schedules.
+- Students keep up to 10 private Personal Wall Notes on the home dashboard; each note is 1–500 trimmed characters and is unrelated to Tasks or Goals.
 
 Correctness of balances, time boundaries and concurrency is the top priority.
 
@@ -26,14 +27,15 @@ Correctness of balances, time boundaries and concurrency is the top priority.
 
 Read these before writing code. Higher entries win a conflict.
 
-1. `validatedPRD.md` (Revision 4, referred to as the PRD): requirements FR-xxx, NFR-xxx, CON-xxx, BR-xxx, AC-xxx.
-2. `ADR-001` … `ADR-006`: the architectural decisions.
+1. `validatedPRD.md` (Revision 5, referred to as the PRD): requirements FR-xxx, NFR-xxx, CON-xxx, BR-xxx, AC-xxx.
+2. `ADR-001` … `ADR-007`: the architectural decisions.
    - 001 style, services, table ownership, transactions, allowed calls, request context
    - 002 balances, purchases, escrow
    - 003 League Time, reset, settlement, derived status, timer and study payments
    - 004 leaderboard and SSE
    - 005 email, authentication, privacy, deletion
    - 006 technology selection
+   - 007 personal wall notes
 3. `architecture.md`: derived overview. If it disagrees with an ADR, follow the ADR and report the mismatch.
 4. This file.
 
@@ -47,7 +49,8 @@ You must respect all existing ADRs. Do not contradict, bypass or silently "impro
 Presentation   controllers, JWT middleware, SSE endpoint, worker entry points
      │
 Service Layer  UserService  EconomyService  TaskService  StudyService
-               RewardService  ChallengeService  ReminderService  (+ EmailService interface)
+               RewardService  ChallengeService  ReminderService  WallNoteService
+               (+ EmailService interface)
      │
 Data Access    repositories, SQL, transaction handling
      │
@@ -72,6 +75,7 @@ Layer rules:
 | `RewardService` | `rewards` (the Student's Reward Store), `long_term_goals` |
 | `ChallengeService` | `challenges` |
 | `ReminderService` | `reminder_schedules`, `scheduled_reminders`, `system_alerts` (other code writes alerts only by calling `recordAlert`) |
+| `WallNoteService` | `wall_notes` |
 
 Only the owner writes its tables. Never add a column to another service's table without raising it (§10).
 
@@ -87,8 +91,9 @@ Only the owner writes its tables. Never add a column to another service's table 
 | `StudyService` | `EconomyService` (award) |
 | `RewardService` | `EconomyService` (spend Coins; `isProcessed` for a purchase key) |
 | `ChallengeService` | `EconomyService` (escrow, settle, earned-points query) |
-| `UserService` | `EconomyService` (create wallet at provisioning); `ChallengeService`, `TaskService`, `StudyService`, `RewardService`, `ReminderService` (account deletion, timezone change, `recordAlert`) |
+| `UserService` | `EconomyService` (create wallet at provisioning); `ChallengeService`, `TaskService`, `StudyService`, `RewardService`, `ReminderService` (account deletion, timezone change, `recordAlert`); `WallNoteService` (account deletion only) |
 | `ReminderService` | `EmailService` |
+| `WallNoteService` | nothing |
 | `EconomyService` | nothing (it is a leaf; it must not call any other service, including `ReminderService`; it returns skipped wallets to its caller) |
 
 Rules:
@@ -107,6 +112,7 @@ Rules:
 **Documented read-only exceptions** (no others are allowed):
 1. The leaderboard query joins `wallets` with `user_profiles` for `display_name` (ADR-001, ADR-004). It lives in `EconomyService`'s repository and returns only `rank`, `display_name`, `total_points`.
 2. `ChallengeService` obtains earned Points through an `EconomyService` method; it never queries the ledger directly.
+3. `WallNoteService`'s repository locks the matching active `user_profiles` row before note mutations, returning only whether the profile is active. This prevents writes after account deletion and serializes note mutations with deletion (ADR-001 revision 5, ADR-007).
 
 ---
 
@@ -158,6 +164,7 @@ Rules:
 **External services (ADR-005)**
 - Reminder worker: claim with a lease (short transaction), send outside any transaction, record the result. Retries after 1, 5 and 30 minutes; then `FAILED_PERMANENT`, record an alert through `recordAlert`, and show the Student an in-app notice (`student_notified_at`). Queue only the next occurrence of each schedule; insert the next daily row when one finishes; a row more than 1 hour late is `EXPIRED`. Do not try to record bounces or complaints.
 - Reminder schedules (BR-020): one-off (date and time) or daily (time); message of 1 to 100 characters; up to 10 schedules per Student; Student's local timezone; not tied to Tasks.
+- Personal Wall Notes (BR-023): private to the Student, dashboard-only, 1–500 trimmed characters, up to 10; create/edit/delete; no Tasks, Goals, Points or Coins connection. `WallNoteService` owns `wall_notes`; note creation serializes count-and-insert with a per-user advisory lock. Account deletion removes all notes in its transaction.
 - Email/auth failure must never roll back a domain transaction.
 - Authentication is Supabase Auth, server-mediated: the browser calls `/api/auth/sign-up`, `/sign-in`, `/refresh`, `/sign-out`, `/recover`, `/update-password`; the server calls Supabase with `@supabase/supabase-js` and sets an access cookie and a refresh cookie (HttpOnly, SameSite=Lax; `Secure` by environment configuration). The JWT is verified locally with `jose` against the published signing keys. State-changing routes accept only JSON. The Supabase `service_role` key is a server-side secret and must never reach the browser.
 - Provisioning creates the profile with no display name and the wallet in one transaction. The Student then completes profile setup (display name, timezone) before other routes work.
@@ -200,14 +207,14 @@ Do not add a technology that is not in this table.
 
 The language is TypeScript on Node.js. These conventions are layout-neutral: propose a concrete folder layout for human approval before creating it.
 
-- One top-level module per service, named exactly: `user`, `economy`, `task`, `study`, `reward`, `challenge`, `reminder`. Each exposes a public interface and keeps its repositories and internals private.
+- One top-level module per service, named exactly: `user`, `economy`, `task`, `study`, `reward`, `challenge`, `reminder`, `wall-note`. Each exposes a public interface and keeps its repositories and internals private.
 - Separate top-level areas for `presentation` (controllers, middleware, SSE, workers) and `data-access` (migrations, shared transaction helper).
 - Shared code (types, errors, clock, config) goes in a `shared` area and must not contain business rules.
 - Migrations are timestamp-prefixed (`YYYYMMDDHHmm_name.sql`), forward-only and live in one place; the baseline migration holds `user_profiles`, `wallets` and `economy_transactions`. Each member writes migrations only for their own tables; a fix to a merged migration is a new migration.
 - Database naming: primary key `id` (wallets use `user_id` as PK/FK); foreign keys `<entity>_id`; timestamps `TIMESTAMPTZ`; tables are plural snake_case.
 - All time comes from an injected clock, never directly from the system clock in business logic, so month, Day and deadline logic is testable.
 - Domain errors are typed (insufficient coins, reward not found, challenge state invalid, and so on); controllers map them to HTTP codes.
-- Tests: each rule in §5 that protects money, time or concurrency needs a test: duplicate award, repeated purchase request (also after the Reward is deleted), concurrent purchases, study payment difference, a stop across local midnight paying two Days, concurrent challenge acceptance, acceptance after the deadline, one open challenge per pair under concurrent requests, challenge restrictions, reset exactly once, a skipped wallet reset on a later tick, a stale wallet reset inside an award, Task Pending to Overdue at local midnight, display-name uniqueness, a rollback publishing no `PointsChanged`, the leaderboard own-rank being the true rank, ledger reconciliation.
+- Tests: each rule in §5 that protects money, time or concurrency needs a test: duplicate award, repeated purchase request (also after the Reward is deleted), concurrent purchases, study payment difference, a stop across local midnight paying two Days, concurrent challenge acceptance, acceptance after the deadline, one open challenge per pair under concurrent requests, challenge restrictions, reset exactly once, a skipped wallet reset on a later tick, a stale wallet reset inside an award, Task Pending to Overdue at local midnight, display-name uniqueness, a rollback publishing no `PointsChanged`, the leaderboard own-rank being the true rank, ledger reconciliation, note ownership and validation, the concurrent 10-note cap, and account-deletion cleanup.
 - Add an architecture test (or lint rule) that fails on: a controller importing a repository; a service writing a table it does not own; a service-to-service call not in the §4 table.
 - Name the PRD requirement or ADR a change implements in the commit or PR description (for example `FR-008, ADR-002`).
 
@@ -263,6 +270,7 @@ The language is TypeScript on Node.js. These conventions are layout-neutral: pro
 | Reminder lease; retry backoff | 2 minutes; 1, 5, 30 minutes | ADR-005 |
 | Reminder late tolerance | 1 hour, then `EXPIRED` | ADR-005 |
 | Top-10 tie order | lower-cased display name, then `user_id` | ADR-004 |
+| Personal Wall Notes | Up to 10 per Student; 1–500 trimmed characters | BR-023, ADR-007 |
 
 Never guess a requirement, and never fill a gap by inventing a new component.
 

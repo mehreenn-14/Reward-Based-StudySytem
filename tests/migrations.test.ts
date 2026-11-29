@@ -60,6 +60,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(first.applied).toContain('202611280000_study_payments.sql');
     expect(first.applied).toContain('202611290000_streak_settings.sql');
     expect(first.applied).toContain('202611290100_create_challenges.sql');
+    expect(first.applied).toContain('202611291100_create_wall_notes.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
@@ -73,6 +74,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(second.skipped).toContain('202611280000_study_payments.sql');
     expect(second.skipped).toContain('202611290000_streak_settings.sql');
     expect(second.skipped).toContain('202611290100_create_challenges.sql');
+    expect(second.skipped).toContain('202611291100_create_wall_notes.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -96,6 +98,7 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       'system_alerts',
       'tasks',
       'user_profiles',
+      'wall_notes',
       'wallets',
     ]);
   });
@@ -224,6 +227,34 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
         [userId],
       );
       expect(Number(count.rows[0]?.c)).toBe(3);
+    });
+
+    it('enforces private wall note text bounds and owner foreign key (BR-023, ADR-007)', async () => {
+      const profile = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('wall-note-schema') RETURNING id`,
+      );
+      const userId = profile.rows[0]!.id;
+
+      await expect(
+        pool.query(`INSERT INTO wall_notes (user_id, text) VALUES ($1, '   ')`, [userId]),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(`INSERT INTO wall_notes (user_id, text) VALUES ($1, $2)`, [
+          userId,
+          'x'.repeat(501),
+        ]),
+      ).rejects.toThrow();
+
+      const valid = await pool.query<{ text: string }>(
+        `INSERT INTO wall_notes (user_id, text) VALUES ($1, $2) RETURNING text`,
+        [userId, '😀'.repeat(500)],
+      );
+      expect(valid.rows[0]?.text).toHaveLength(1000);
+      await expect(
+        pool.query(
+          `INSERT INTO wall_notes (user_id, text) VALUES ('00000000-0000-4000-8000-000000000000', 'note')`,
+        ),
+      ).rejects.toThrow();
     });
 
     it('enforces tasks columns (DATE target_date, no status column), priority CHECK, and partial open-tasks index (FR-002, FR-003, ADR-003)', async () => {

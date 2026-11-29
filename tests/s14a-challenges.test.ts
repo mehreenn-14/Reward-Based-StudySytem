@@ -198,7 +198,16 @@ describe('S14a Challenges API, Lookup, Escrow & Concurrency (FR-010, BR-007..010
     points: number,
     key: string,
   ): Promise<void> {
-    await economy.award({} as Tx, { userId, key, points, coins: 0 });
+    const callbacks: Array<() => void> = [];
+    const stubTx = {
+      afterCommit(fn: () => void) {
+        callbacks.push(fn);
+      },
+    } as unknown as Tx;
+    await economy.award(stubTx, { userId, key, points, coins: 0 });
+    for (const cb of callbacks) {
+      cb();
+    }
   }
 
   // ── Send (1-7) ────────────────────────────────────────────────────────────
@@ -476,12 +485,24 @@ describe('S14a Challenges API, Lookup, Escrow & Concurrency (FR-010, BR-007..010
     const cid = sent.body.id as string;
 
     clock.set('2026-11-29T12:00:00.000Z'); // exactly at deadline
-    const acc = await request(app).post(`/api/challenges/${cid}/accept`).set('Cookie', bob.cookie).send({});
+    // Re-sign in because access cookies expire after 1 hour.
+    const bobSignIn = await request(app)
+      .post('/api/auth/sign-in')
+      .send({ email: 'exp2@example.com', password: 'password123' });
+    const aliceSignIn = await request(app)
+      .post('/api/auth/sign-in')
+      .send({ email: 'exp1@example.com', password: 'password123' });
+    expect(bobSignIn.status).toBe(200);
+    expect(aliceSignIn.status).toBe(200);
+    const bobCookie = getAccessCookie(bobSignIn);
+    const aliceCookie = getAccessCookie(aliceSignIn);
+
+    const acc = await request(app).post(`/api/challenges/${cid}/accept`).set('Cookie', bobCookie).send({});
     expect(acc.status).toBe(409);
     expect(acc.body.code).toBe('CHALLENGE_EXPIRED');
     expect(escrowCalls).toEqual([]);
 
-    const listRes = await request(app).get('/api/challenges').set('Cookie', alice.cookie);
+    const listRes = await request(app).get('/api/challenges').set('Cookie', aliceCookie);
     expect(listRes.status).toBe(200);
     expect(listRes.body.challenges).toHaveLength(1);
     expect(listRes.body.challenges[0]).toMatchObject({

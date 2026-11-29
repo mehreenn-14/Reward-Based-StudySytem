@@ -12,6 +12,7 @@ const SERVICE_MODULES = [
   'reward',
   'challenge',
   'reminder',
+  'wall-note',
 ] as const;
 
 type ServiceModule = (typeof SERVICE_MODULES)[number];
@@ -27,6 +28,7 @@ const OWNED_TABLES: Record<ServiceModule, readonly string[]> = {
   reward: ['rewards', 'long_term_goals'],
   challenge: ['challenges'],
   reminder: ['reminder_schedules', 'scheduled_reminders', 'system_alerts'],
+  'wall-note': ['wall_notes'],
 };
 
 const ALL_DOMAIN_TABLES = new Set(Object.values(OWNED_TABLES).flat());
@@ -36,13 +38,14 @@ const ALL_DOMAIN_TABLES = new Set(Object.values(OWNED_TABLES).flat());
  * Every service except `economy` (leaf) may call `reminder` for `recordAlert`.
  */
 const ALLOWED_SERVICE_IMPORTS: Record<ServiceModule, readonly ServiceModule[]> = {
-  user: ['economy', 'task', 'study', 'reward', 'challenge', 'reminder'],
+  user: ['economy', 'task', 'study', 'reward', 'challenge', 'reminder', 'wall-note'],
   economy: [],
   task: ['economy', 'reminder'],
   study: ['economy', 'reminder'],
   reward: ['economy', 'reminder'],
   challenge: ['economy', 'reminder'],
   reminder: [],
+  'wall-note': [],
 };
 
 function collectTsFiles(dir: string): string[] {
@@ -669,7 +672,7 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
   it('enforces S15 account-deletion boundaries: allowed UserService calls, owner-only table deletes, no provider call inside a transaction, and composition-root wiring (S15, AC-024, ADR-001, ADR-002, ADR-005)', () => {
     const userServiceFile = path.join(SRC_ROOT, 'user', 'user.service.ts');
 
-    // Allowed: UserService importing all 6 allowed callees strictly via their public index.js
+    // Allowed: UserService imports its permitted callees strictly through public service interfaces.
     expect(
       checkFileViolations(
         userServiceFile,
@@ -680,6 +683,7 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
           `import type { RewardService } from '../reward/index.js';`,
           `import type { ChallengeAccountDeletion } from '../challenge/index.js';`,
           `import type { ReminderService } from '../reminder/index.js';`,
+          `import type { WallNoteService } from '../wall-note/index.js';`,
         ].join('\n'),
       ),
     ).toEqual([]);
@@ -707,6 +711,7 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
       'reminder_schedules',
       'scheduled_reminders',
       'system_alerts',
+      'wall_notes',
       'wallets',
       'economy_transactions',
     ]) {
@@ -798,6 +803,48 @@ describe('Architecture boundaries (ADR-001, AGENTS.md §3 & §4)', () => {
     expect(indexContent).toContain('rewardService,');
     expect(indexContent).toContain('challengeService: challengeDeletionService');
     expect(indexContent).toContain('PendingChallengeAccountDeletion');
+    expect(indexContent).toContain('wallNoteService');
+  });
+
+  it('enforces WallNoteService ownership, active-profile read exception, and account-deletion integration (FR-015, BR-023, AC-024, AC-025, ADR-007)', () => {
+    const repositoryFile = path.join(SRC_ROOT, 'wall-note', 'wall-note.repository.ts');
+    const repositorySource = fs.readFileSync(repositoryFile, 'utf8');
+    expect(checkFileViolations(repositoryFile, repositorySource)).toEqual([]);
+    expect(extractSqlReferencedTables(repositorySource)).toContain('user_profiles');
+    expect(extractSqlWrittenTables(repositorySource)).toEqual([
+      'wall_notes',
+      'wall_notes',
+      'wall_notes',
+      'wall_notes',
+    ]);
+
+    const controllerFile = path.join(
+      SRC_ROOT,
+      'presentation',
+      'controllers',
+      'wall-note.controller.ts',
+    );
+    const controllerSource = fs.readFileSync(controllerFile, 'utf8');
+    expect(checkFileViolations(controllerFile, controllerSource)).toEqual([]);
+    expect(extractSqlReferencedTables(controllerSource)).toEqual([]);
+
+    const userServiceFile = path.join(SRC_ROOT, 'user', 'user.service.ts');
+    expect(
+      checkFileViolations(
+        userServiceFile,
+        `import type { WallNoteService } from '../wall-note/index.js';`,
+      ),
+    ).toEqual([]);
+    expect(
+      checkFileViolations(
+        path.join(SRC_ROOT, 'task', 'task.service.ts'),
+        `import type { WallNoteService } from '../wall-note/index.js';`,
+      ),
+    ).toHaveLength(1);
+
+    const indexContent = fs.readFileSync(path.join(SRC_ROOT, 'index.ts'), 'utf8');
+    expect(indexContent).toContain('createWallNoteService(pool, clock)');
+    expect(indexContent).toContain('wallNoteService,');
   });
 
   it('enforces S6 StudyService boundaries: calls only EconomyService/ReminderService via public index, never touches wallets or economy_transactions, no external call inside txManager.run, and wired with PgEconomyService (S6, FR-006, BR-015, ADR-001, ADR-002, ADR-003)', () => {

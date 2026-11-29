@@ -23,6 +23,7 @@ import { getAppConfig, loadEnvFileIfExists } from './shared/config.js';
 import { createStudyService } from './study/index.js';
 import { createTaskService } from './task/index.js';
 import { createUserService, SupabaseAuthGateway } from './user/index.js';
+import { createWallNoteService } from './wall-note/index.js';
 
 loadEnvFileIfExists();
 const config = getAppConfig();
@@ -61,6 +62,7 @@ const reminderService = createReminderService({ pool, emailService, clock });
 const taskService = createTaskService({ pool, economyService, clock });
 const studyService = createStudyService({ pool, clock, economyService, reminderService });
 const rewardService = createRewardService({ pool, economyService });
+const wallNoteService = createWallNoteService(pool, clock);
 const challengeService = createChallengeService({ pool, economyService, clock });
 // TODO(S14b/S15): replace PendingChallengeAccountDeletion with real ChallengeService once settleEscrow lands.
 const challengeDeletionService = new PendingChallengeAccountDeletion();
@@ -89,6 +91,7 @@ if (config.authMode === 'supabase') {
     studyService,
     rewardService,
     challengeService: challengeDeletionService,
+    wallNoteService,
     onAccountDeleted: () => {
       broadcaster?.markDirty(clock.now());
     },
@@ -114,6 +117,7 @@ const app = createApp({
   rewardService,
   reminderService,
   challengeService,
+  wallNoteService,
   jwtVerifier,
   leaderboardBroadcaster: broadcaster,
   clock,
@@ -127,6 +131,9 @@ const schedulerWorker = startSchedulerWorker({
   clock,
   settleDue: async () => {
     await challengeService.settleDue();
+  },
+  finalizeTimedOut: async () => {
+    await studyService.finalizeTimedOut();
   },
 });
 

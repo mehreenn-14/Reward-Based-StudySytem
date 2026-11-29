@@ -29,6 +29,7 @@ import { RemindersPage } from './RemindersPage';
 import { RewardsPage } from './RewardsPage';
 import { StudyPage } from './StudyPage';
 import { TasksPage } from './TasksPage';
+import { WallNotesPanel } from './WallNotesPanel';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
 type SignedInView =
@@ -547,6 +548,7 @@ function SignedInHomePage({
   onAccountDeleted: () => void;
 }) {
   const [view, setView] = useState<SignedInView>('home');
+  const [wallCollapsed, setWallCollapsed] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowWrapRef = useRef<HTMLDivElement | null>(null);
   const [timezone, setTimezone] = useState(profile.userTimezone);
@@ -902,56 +904,68 @@ function SignedInHomePage({
         <main id="main-content" className="app-main">
             {view === 'home' ? (
               <div className="home-dashboard">
-                <HomeGoalsCluster onOpenGoals={() => navigateTo('goals')} />
+                <div
+                  className={`home-dashboard__layout${wallCollapsed ? ' home-dashboard__layout--wall-collapsed' : ''}`}
+                >
+                  <aside className={`home-dashboard__wall${wallCollapsed ? ' home-dashboard__wall--collapsed' : ''}`}>
+                    <WallNotesPanel
+                      collapsed={wallCollapsed}
+                      onToggleCollapsed={() => setWallCollapsed((current) => !current)}
+                    />
+                  </aside>
+                  <div className="home-dashboard__content">
+                    <HomeGoalsCluster onOpenGoals={() => navigateTo('goals')} />
 
-                <div className="home-cards">
-                  <div className="glass-panel dashboard-card dashboard-card--embedded">
-                    <div className="dashboard-card__header">
-                      <div className="dashboard-card__heading">
-                        <span className="dashboard-card__seal" aria-hidden="true">卷</span>
-                        <div>
-                          <h2 className="dashboard-card__title">To-Do List</h2>
-                          <p className="dashboard-card__subtitle">Small steps, steady progress</p>
+                    <div className="home-cards">
+                      <div className="glass-panel dashboard-card dashboard-card--embedded">
+                        <div className="dashboard-card__header">
+                          <div className="dashboard-card__heading">
+                            <span className="dashboard-card__seal" aria-hidden="true">卷</span>
+                            <div>
+                              <h2 className="dashboard-card__title">To-Do List</h2>
+                              <p className="dashboard-card__subtitle">Small steps, steady progress</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="dashboard-card__link"
+                            onClick={() => navigateTo('tasks')}
+                          >
+                            Open tasks <span aria-hidden="true">→</span>
+                          </button>
+                        </div>
+                        <div className="dashboard-card__body">
+                          <TasksPage
+                            userTimezone={profile.userTimezone}
+                            onTaskCompleted={refreshWallet}
+                          />
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="dashboard-card__link"
-                        onClick={() => navigateTo('tasks')}
-                      >
-                        Open tasks <span aria-hidden="true">→</span>
-                      </button>
-                    </div>
-                    <div className="dashboard-card__body">
-                      <TasksPage
-                        userTimezone={profile.userTimezone}
-                        onTaskCompleted={refreshWallet}
-                      />
-                    </div>
-                  </div>
 
-                  <div className="glass-panel dashboard-card dashboard-card--embedded">
-                    <div className="dashboard-card__header">
-                      <div className="dashboard-card__heading">
-                        <span className="dashboard-card__seal dashboard-card__seal--jade" aria-hidden="true">時</span>
-                        <div>
-                          <h2 className="dashboard-card__title">Time Tracking</h2>
-                          <p className="dashboard-card__subtitle">Make room for focused learning</p>
+                      <div className="glass-panel dashboard-card dashboard-card--embedded">
+                        <div className="dashboard-card__header">
+                          <div className="dashboard-card__heading">
+                            <span className="dashboard-card__seal dashboard-card__seal--jade" aria-hidden="true">時</span>
+                            <div>
+                              <h2 className="dashboard-card__title">Time Tracking</h2>
+                              <p className="dashboard-card__subtitle">Make room for focused learning</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="dashboard-card__link"
+                            onClick={() => navigateTo('study')}
+                          >
+                            Open study <span aria-hidden="true">→</span>
+                          </button>
+                        </div>
+                        <div className="dashboard-card__body">
+                          <StudyPage
+                            userTimezone={profile.userTimezone}
+                            onStudyPaid={refreshWallet}
+                          />
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="dashboard-card__link"
-                        onClick={() => navigateTo('study')}
-                      >
-                        Open study <span aria-hidden="true">→</span>
-                      </button>
-                    </div>
-                    <div className="dashboard-card__body">
-                      <StudyPage
-                        userTimezone={profile.userTimezone}
-                        onStudyPaid={refreshWallet}
-                      />
                     </div>
                   </div>
                 </div>

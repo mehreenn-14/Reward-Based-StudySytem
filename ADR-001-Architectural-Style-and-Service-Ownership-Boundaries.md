@@ -2,11 +2,11 @@
 
 ## Status
 
-Accepted (revision 4). Depends on PRD Revision 4 (CON-002, FR-006, FR-009). Technology choices are recorded in ADR-006.
+Accepted (revision 5). Depends on PRD Revision 5 (CON-002, FR-006, FR-009, FR-015). Technology choices are recorded in ADR-006.
 
 ## Date
 
-Revised 2026-11-23; accepted 2026-11-24; revision 4 on 2026-11-24 (Stage 2 review).
+Revised 2026-11-23; accepted 2026-11-24; revision 5 on 2026-11-29 (personal wall notes).
 
 ## Revision note
 
@@ -28,6 +28,11 @@ Revision 4 changes (Stage 2 review, 2026-11-24):
 - **Lookup by display name** is resolved without a `ChallengeService` → `UserService` call, which would be circular.
 - **Incomplete profiles:** a profile exists after the first sign-in but has no display name until the Student completes setup. The middleware restricts what an incomplete profile can do.
 - `RewardService` may ask `EconomyService` whether a purchase key was already processed.
+
+Revision 5 changes (personal wall notes, 2026-11-29; see ADR-007):
+- Add `WallNoteService` as the exclusive owner of `wall_notes`.
+- Allow `UserService` → `WallNoteService.deleteAllForUser` during account deletion.
+- Permit the wall-note repository to lock and check the active `user_profiles` row before note mutations, preventing writes for anonymized accounts and serializing mutations with account deletion.
 
 ## Context
 
@@ -86,6 +91,7 @@ Domain boundaries are logically enforced inside the Service Layer via explicit o
 | `RewardService` | `rewards` (each Student's Reward Store), `long_term_goals` |
 | `ChallengeService` | `challenges` |
 | `ReminderService` | `reminder_schedules`, `scheduled_reminders`, `system_alerts` (written through its public `recordAlert`, which any caller may use) |
+| `WallNoteService` | `wall_notes` |
 
 `EmailService` is an interface in the Service Layer with a provider adapter. Only `ReminderService` uses it.
 
@@ -99,7 +105,8 @@ Caller → callee. Anything not listed is forbidden.
 | `StudyService` | `EconomyService` (award) |
 | `RewardService` | `EconomyService` (spend Coins; check whether a purchase key was already processed) |
 | `ChallengeService` | `EconomyService` (escrow, settle, earned-points query) |
-| `UserService` | `EconomyService` (create wallet at provisioning); `ChallengeService`, `TaskService`, `StudyService`, `RewardService`, `ReminderService` (account deletion, timezone change, `recordAlert`) |
+| `UserService` | `EconomyService` (create wallet at provisioning); `ChallengeService`, `TaskService`, `StudyService`, `RewardService`, `ReminderService` (account deletion, timezone change, `recordAlert`); `WallNoteService` (account deletion only) |
+| `WallNoteService` | nothing |
 | `ReminderService` | `EmailService` |
 | `EconomyService` | nothing (it is a leaf) |
 
@@ -125,6 +132,7 @@ Lookup by display name (FR-010): `UserService` exposes a lookup that returns the
 No others are allowed.
 
 1. The leaderboard query joins `wallets` with `user_profiles` for `display_name` (ADR-004). It lives in `EconomyService`'s repository and returns only `rank`, `display_name` and `total_points`.
+2. The wall-note repository locks the matching active `user_profiles` row before note mutations, returning only whether the profile is active. This prevents a concurrent mutation from adding or changing notes after account deletion and is specified by ADR-007.
 
 ### Enforcement
 

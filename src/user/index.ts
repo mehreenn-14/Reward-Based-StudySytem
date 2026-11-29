@@ -7,6 +7,7 @@ import type { RewardService } from '../reward/index.js';
 import { SystemClock, type Clock } from '../shared/clock.js';
 import type { StudyService } from '../study/index.js';
 import type { TaskService } from '../task/index.js';
+import type { WallNoteService } from '../wall-note/index.js';
 import type { AuthGateway } from './auth-gateway.interface.js';
 import { UserRepository } from './user.repository.js';
 import { UserService } from './user.service.js';
@@ -53,6 +54,7 @@ export interface CreateUserServiceOptions {
   studyService?: StudyService;
   rewardService?: RewardService;
   challengeService?: ChallengeAccountDeletion;
+  wallNoteService?: WallNoteService;
   onAccountDeleted?: () => void;
   authGateway: AuthGateway;
   clock?: Clock;
@@ -74,6 +76,7 @@ export function createUserService(options: CreateUserServiceOptions): UserServic
     studyService: options.studyService,
     rewardService: options.rewardService,
     challengeService: options.challengeService,
+    wallNoteService: options.wallNoteService,
     onAccountDeleted: options.onAccountDeleted,
     authGateway: options.authGateway,
     clock: options.clock ?? new SystemClock(),

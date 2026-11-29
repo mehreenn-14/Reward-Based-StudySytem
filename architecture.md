@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** Consolidated from PRD Revision 4 and ADR-001 to ADR-006 (revision 4 of ADR-001 to ADR-005, revision 2 of ADR-006). All ADRs are **Accepted** (2026-11-24).
+**Status:** Consolidated from PRD Revision 5 and ADR-001 to ADR-007 (revision 5 of ADR-001, revision 4 of ADR-002 to ADR-005, revision 2 of ADR-006). All ADRs are **Accepted** (2026-11-29).
 **Precedence:** this document is a *view* derived from the ADRs. If it disagrees with an ADR, the ADR wins and this file must be regenerated.
 
 ## 1. System overview
@@ -11,7 +11,7 @@ A web application for Students (PRD CON-002: browser only, no offline). One depl
 
 The browser client is a separate client of the Presentation Layer, not a tier. The Presentation Layer is server-side: controllers, JWT middleware, the SSE endpoint and the entry points of background workers.
 
-The Service Layer has seven domain services: `UserService`, `EconomyService`, `TaskService`, `StudyService`, `RewardService`, `ChallengeService`, `ReminderService`. PostgreSQL is the single data store. Authentication is delegated to Supabase Auth; email goes through `EmailService` to Brevo (free plan), with a console/log adapter for development. The technology stack is TypeScript on Node.js with Express, React with Vite, the `pg` driver with no ORM, `@supabase/supabase-js` and `jose` (ADR-006). Hosting is local.
+The Service Layer has eight domain services: `UserService`, `EconomyService`, `TaskService`, `StudyService`, `RewardService`, `ChallengeService`, `ReminderService`, and `WallNoteService`. PostgreSQL is the single data store. Authentication is delegated to Supabase Auth; email goes through `EmailService` to Brevo (free plan), with a console/log adapter for development. The technology stack is TypeScript on Node.js with Express, React with Vite, the `pg` driver with no ORM, `@supabase/supabase-js` and `jose` (ADR-006). Hosting is local.
 
 ## 2. Drivers
 
@@ -36,6 +36,7 @@ The Service Layer has seven domain services: `UserService`, `EconomyService`, `T
 | 6 Task status | FR-012, BR-002 to 004, 006 | Derived on read from `target_date` (a date, no time) and the Student's local "today"; no stored status |
 | 7 Email reminders | FR-011, BR-020 | `scheduled_reminders` queue, claim-and-lease worker, retries, alerts |
 | Auth | CON-001, BR-017 | Supabase Auth through server-mediated `/api/auth/*` routes, JWT in HttpOnly cookie, server-side middleware, profile setup, unique display names |
+| Personal Wall Notes | FR-015, BR-023 | Private dashboard notes with CRUD, 10-note concurrent-safe limit, account-deletion cleanup |
 
 Workload assumption (ADR-004): 10,000 Students, 500 concurrent users (all holding a live leaderboard connection), 50 point mutations/sec.
 
@@ -59,10 +60,11 @@ Controllers (parse, validate, call services, map responses), JWT middleware (ver
 | `RewardService` | `rewards` (the Student's Reward Store), `long_term_goals`; purchase orchestration |
 | `ChallengeService` | `challenges`; lifecycle, settlement orchestration |
 | `ReminderService` | `reminder_schedules`, `scheduled_reminders`, `system_alerts` (written through its public `recordAlert`) |
+| `WallNoteService` | `wall_notes`; private note CRUD and account-deletion cleanup |
 
-**Allowed calls:** `TaskService`, `StudyService` → `EconomyService` (award); `RewardService` → `EconomyService` (spend Coins, check whether a purchase key was already processed); `ChallengeService` → `EconomyService` (escrow, settle, earned-points query); `UserService` → `EconomyService` (create wallet at provisioning) and → `ChallengeService`, `TaskService`, `StudyService`, `RewardService` (account deletion only) and → `ReminderService` (account deletion, timezone change, `recordAlert`); `ReminderService` → `EmailService`. Any service other than `EconomyService` may call `ReminderService.recordAlert`; workers call services. `EconomyService` calls nothing and returns what a caller must report. Anything else is forbidden.
+**Allowed calls:** `TaskService`, `StudyService` → `EconomyService` (award); `RewardService` → `EconomyService` (spend Coins, check whether a purchase key was already processed); `ChallengeService` → `EconomyService` (escrow, settle, earned-points query); `UserService` → `EconomyService` (create wallet at provisioning) and → `ChallengeService`, `TaskService`, `StudyService`, `RewardService` (account deletion only), → `ReminderService` (account deletion, timezone change, `recordAlert`), and → `WallNoteService` (account deletion only); `ReminderService` → `EmailService`. Any service other than `EconomyService` may call `ReminderService.recordAlert`; workers call services. `WallNoteService` and `EconomyService` call no services. Anything else is forbidden.
 
-**Documented read-only exception:** the leaderboard query joins `wallets` with `user_profiles` for `display_name`. It lives in `EconomyService`'s repository and returns only `rank`, `display_name` and `total_points` (ADR-001, ADR-004).
+**Documented read-only exceptions:** (1) the leaderboard query joins `wallets` with `user_profiles` for `display_name`. It lives in `EconomyService`'s repository and returns only `rank`, `display_name` and `total_points` (ADR-001, ADR-004); (2) `WallNoteService`'s repository locks the matching active `user_profiles` row before note mutations and returns only whether the profile is active. This serializes note changes with account deletion (ADR-001 revision 5, ADR-007).
 
 **Transaction rule:** the orchestrating service opens the transaction and passes `tx` into the other service's method. Only the owner writes its tables. No external HTTP inside a transaction. The transaction helper offers `tx.afterCommit(callback)` (run after commit, dropped on rollback); `EconomyService` uses it to publish `PointsChanged`.
 
@@ -136,6 +138,7 @@ There are two external dependencies, and both need internet access.
 | `streak_settings` | StudyService | history of the Student's minimum minutes per Day (1 to 1440) with `effective_from` |
 | `rewards` | RewardService | title, cost (at least 10), owner; no Task link; no redeemed flag |
 | `long_term_goals` | RewardService | free text; no Points or Coins |
+| `wall_notes` | WallNoteService | private owner-only note text (1–500 trimmed characters); up to 10 per Student |
 | `challenges` | ChallengeService | state, wager, deadline, accepted_at, winner; `CHECK (sender_id <> recipient_id)`; generated `low_id`, `high_id` with a partial unique index on open states |
 | `reminder_schedules`, `scheduled_reminders`, `system_alerts` | ReminderService | queue with lease; schedules carry their timezone; `student_notified_at` on reminders; alerts written through `recordAlert` |
 
@@ -144,7 +147,7 @@ Naming: primary key `id`; foreign keys `<entity>_id`; all timestamps `TIMESTAMPT
 ## 9. Constraints
 
 1. Traditional Layered Monolith; single PostgreSQL database.
-2. Seven services with exclusive table ownership.
+2. Eight services with exclusive table ownership.
 3. Account required (CON-001); browser-only (CON-002).
 4. Every balance change is atomic and ledgered; awards and purchases are idempotent.
 5. League Time is UTC; Days are local.
@@ -156,6 +159,7 @@ Naming: primary key `id`; foreign keys `<entity>_id`; all timestamps `TIMESTAMPT
 11. Study minutes carry their `local_date` from the moment they are recorded; a timezone change never moves them. Task status follows the current timezone.
 12. Alerts are written only through `ReminderService.recordAlert`; `EconomyService` calls no service.
 13. Events are published through `tx.afterCommit`, never before commit.
+14. Personal Wall Notes are private, capped and deleted with the account (PRD BR-023, ADR-007).
 
 ## 10. Diagram
 
@@ -177,6 +181,7 @@ flowchart TB
             Reward[RewardService]
             Challenge[ChallengeService]
             Reminder[ReminderService]
+            WallNote[WallNoteService]
             Email[EmailService interface]
         end
         DAL[Data Access Layer]
@@ -196,6 +201,7 @@ flowchart TB
     Reward -->|tx| Economy
     Challenge -->|tx| Economy
     User -->|tx wallet creation| Economy
+    User -->|tx account deletion| WallNote
     Economy -.after commit PointsChanged.-> SSE
     Reminder --> Email --> Mail
     Services --> DAL --> DB
@@ -237,6 +243,7 @@ flowchart TB
 | Migrations numbered vs timestamped | Timestamp-prefixed with a runner (ADR-006) |
 | Streaks undefined | PRD BR-021 and `streak_settings` (ADR-003) |
 | Daily reminders never expanded; bounce webhook unreachable locally | Rolling one-row-ahead queue; bounces not recorded (ADR-005) |
+| Private dashboard notes were not in the service model | Dedicated `WallNoteService`, owned `wall_notes`, serialized note cap and account-deletion integration (PRD Revision 5, ADR-007) |
 
 ## 12. Remaining open items
 
@@ -263,3 +270,4 @@ Practical points for the demonstration (ADR-005): verify the Brevo sender and ke
 - [ADR-004](ADR-004-leaderboard-computation-and-realtime-delivery.md) — ranking and SSE
 - [ADR-005](ADR-005-external-service-boundaries.md) — email, auth, privacy, deletion
 - [ADR-006](ADR-006-technology-selection.md) — technology selection
+- [ADR-007](ADR-007-Personal-Wall-Notes.md) — private dashboard notes, note limits and account deletion

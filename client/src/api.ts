@@ -45,6 +45,13 @@ export interface GoalData {
   createdAt: string;
 }
 
+export interface WallNoteData {
+  id: string;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type ReminderKind = 'ONE_OFF' | 'DAILY';
 
 export interface ReminderScheduleData {
@@ -252,6 +259,26 @@ export function updateGoal(goalId: string, input: { text: string }): Promise<Goa
 
 export async function deleteGoal(goalId: string): Promise<void> {
   await jsonRequest(`/api/goals/${encodeURIComponent(goalId)}`, 'DELETE', {});
+}
+
+export async function fetchWallNotes(): Promise<WallNoteData[]> {
+  const res = await jsonRequest<{ notes: WallNoteData[] }>('/api/wall-notes', 'GET');
+  return res.notes;
+}
+
+export function createWallNote(input: { text: string }): Promise<WallNoteData> {
+  return jsonRequest('/api/wall-notes', 'POST', input);
+}
+
+export function updateWallNote(
+  noteId: string,
+  input: { text: string },
+): Promise<WallNoteData> {
+  return jsonRequest(`/api/wall-notes/${encodeURIComponent(noteId)}`, 'PATCH', input);
+}
+
+export async function deleteWallNote(noteId: string): Promise<void> {
+  await jsonRequest(`/api/wall-notes/${encodeURIComponent(noteId)}`, 'DELETE', {});
 }
 
 export async function fetchReminders(): Promise<ReminderScheduleData[]> {

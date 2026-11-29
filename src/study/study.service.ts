@@ -333,7 +333,7 @@ export class StudyService {
         serverNow: now.toISOString(),
         localDate,
         todayMinutes,
-        payments: finalized.payments,
+        ...(finalized.payments && finalized.payments.length > 0 ? { payments: finalized.payments } : {}),
         interruptedNotice: finalized.interruptedNotice,
         dayEndedNotice: finalized.dayEndedNotice,
       };
@@ -371,7 +371,7 @@ export class StudyService {
         serverNow: now.toISOString(),
         localDate,
         todayMinutes,
-        payments: finalized.payments,
+        ...(finalized.payments && finalized.payments.length > 0 ? { payments: finalized.payments } : {}),
         interruptedNotice: finalized.interruptedNotice,
         dayEndedNotice: finalized.dayEndedNotice,
       };
@@ -432,7 +432,7 @@ export class StudyService {
           serverNow: now.toISOString(),
           localDate,
           todayMinutes,
-          payments: [],
+          payments,
           interruptedNotice: null,
           dayEndedNotice: null,
         } satisfies StudyStateResponse,
@@ -567,7 +567,7 @@ export class StudyService {
           serverNow: now.toISOString(),
           localDate,
           todayMinutes,
-          payments: [],
+          payments,
           interruptedNotice: null,
           dayEndedNotice: null,
         } satisfies StudyStateResponse,
@@ -879,7 +879,7 @@ export class StudyService {
           },
           dayEndedNotice: null,
           finalizedReason: 'INTERRUPTED',
-          payments: [],
+          payments,
         };
       }
 
@@ -889,7 +889,7 @@ export class StudyService {
         interruptedNotice: null,
         dayEndedNotice: null,
         finalizedReason: 'TIMED_OUT',
-        payments: [],
+        payments,
       };
     }
 

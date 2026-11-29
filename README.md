@@ -5,22 +5,22 @@ A web-based study platform for Students who struggle with time management and lo
 - **Tasks** with a target date and a priority, and a **study timer** with streaks.
 - **Points** (reset every UTC month) drive a live **leaderboard** and can be staked in **challenges** against another Student.
 - **Coins** (never reset, no cap) are earned by completing Tasks and studying, and are spent on **Rewards** from the Student's own Reward Store.
-- **Email reminders** and **Long-Term Goals** support consistency.
+- **Email reminders**, **Long-Term Goals**, and private **Personal Wall Notes** (up to 10 notes on the home dashboard) support consistency.
 
 The product is used through a web browser and needs an internet connection. There is no offline mode (CON-002).
 
-> **Status of this file.** Updated in slice S0 (walking skeleton) with the final commands, local ports, and environment variable names.
+> **Status of this file.** Updated through slice S17 (PRD Revision 5, ADR-007) with the final commands, local ports, service modules, and environment variable names.
 
 ## Project documents
 
 | File | What it is |
 |---|---|
-| [`validatedPRD.md`](validatedPRD.md) | Product requirements, Revision 4. The top authority for what the product does. |
-| [`ADR-001`](ADR-001-Architectural-Style-and-Service-Ownership-Boundaries.md) to [`ADR-006`](ADR-006-technology-selection.md) | Architecture decisions (style and services, balances, time, leaderboard, external services, technology). |
+| [`validatedPRD.md`](validatedPRD.md) | Product requirements, Revision 5. The top authority for what the product does. |
+| [`ADR-001`](ADR-001-Architectural-Style-and-Service-Ownership-Boundaries.md) to [`ADR-007`](ADR-007-Personal-Wall-Notes.md) | Architecture decisions (style and services, balances, time, leaderboard, external services, technology, personal wall notes). |
 | [`architecture.md`](architecture.md) | Derived overview of the architecture. If it disagrees with an ADR, the ADR wins. |
 | [`AGENTS.md`](AGENTS.md) | Rules for AI coding agents working on this repository. |
-| [`plan.md`](plan.md) | The current plan: slices, order, dependencies, acceptance criteria and status. |
-| [`plan-v01.md`](plan-v01.md), [`plan-v02.md`](plan-v02.md) | Saved plan versions. Every plan change creates a new version. |
+| [`plan.md`](plan.md) | The current plan (v14): slices, order, dependencies, acceptance criteria and status. |
+| [`plans/plan-v01.md`](plans/plan-v01.md) to [`plans/plan-v14.md`](plans/plan-v14.md) | Saved plan versions. Every plan change creates a new version. |
 
 Precedence when documents disagree: PRD, then ADRs, then `architecture.md`, then `AGENTS.md` (see `AGENTS.md` §2).
 
@@ -40,7 +40,7 @@ Precedence when documents disagree: PRD, then ADRs, then `architecture.md`, then
 
 ## Architecture in brief
 
-A traditional layered monolith: **Presentation** (controllers, authentication middleware, the SSE endpoint, background workers) → **Service Layer** (seven services) → **Data Access Layer** → PostgreSQL.
+A traditional layered monolith: **Presentation** (controllers, authentication middleware, the SSE endpoint, background workers) → **Service Layer** (eight services) → **Data Access Layer** → PostgreSQL.
 
 | Module | Responsibility |
 |---|---|
@@ -51,6 +51,7 @@ A traditional layered monolith: **Presentation** (controllers, authentication mi
 | `reward` | The Reward Store, purchases, Long-Term Goals |
 | `challenge` | Challenges between Students |
 | `reminder` | Reminder schedules, the email queue, operator alerts |
+| `wall-note` | Private Personal Wall Notes on the home dashboard (up to 10 per Student) |
 
 Only the owning service writes its tables, and balances change only inside `economy`. Details are in [`architecture.md`](architecture.md) and the ADRs.
 
@@ -152,7 +153,7 @@ npm test
 npm run typecheck
 ```
 
-The rules that must be covered by tests are listed in `AGENTS.md` §7: duplicate award, repeated purchase, concurrent purchases, study payment difference, a stop across local midnight, concurrent challenge acceptance, one open challenge per pair, reset exactly once, Task status at local midnight, display-name uniqueness, a rollback publishing no event, and ledger reconciliation.
+The rules that must be covered by tests are listed in `AGENTS.md` §7: duplicate award, repeated purchase, concurrent purchases, study payment difference, a stop across local midnight, concurrent challenge acceptance, one open challenge per pair, reset exactly once, Task status at local midnight, display-name uniqueness, a rollback publishing no event, ledger reconciliation, personal wall note ownership/validation, the concurrent 10-note cap, and account-deletion cleanup.
 
 ## How the project is built
 
@@ -194,7 +195,7 @@ Before the demonstration:
 |---|---|
 | PostgreSQL: local install or Docker Compose | Local installation (no Docker). Two databases: `studyplatform` (app) and `studyplatform_test` (tests) via `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` |
 | Node.js version and package manager | Node.js LTS (`v26.13.1`) and `npm` (`11.20.0`) |
-| Supabase email: Brevo as custom SMTP, or confirmation turned off | |
+| Supabase email: Brevo as custom SMTP, or confirmation turned off | Email confirmation turned off in Supabase (decided in S1; Brevo SMTP needed only if non-team Students must receive recovery emails) |
 | Command to install, migrate, start and test | Install: `npm install`; Migrate: `npm run migrate`; Dev: `npm run dev` (Express on `http://localhost:3000`, Vite on `http://localhost:5173` proxying `/api/*`); Prod-like: `npm run build` then `npm start` (`http://localhost:3000`); Test: `npm test`; Typecheck: `npm run typecheck` |
 | Environment variable names | `PORT`, `DATABASE_URL`, `TEST_DATABASE_URL`, `AUTH_MODE`, `COOKIE_SECURE`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `EMAIL_ADAPTER`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` (see `.env.example`) |
 
@@ -202,7 +203,7 @@ Before the demonstration:
 
 | Member | Services | Slices |
 |---|---|---|
-| Mehreen | User, Task, Reward, Reminder | S1, S2, S3, S8, S9, S10, S13, S15 |
+| Mehreen | User, Task, Reward, Reminder, WallNote (shared) | S1, S2, S3, S8, S9, S10, S13, S15, S17 (All) |
 | Tehreem | Economy | S4, S11, S12, Economy side of S14a and S14b |
 | Fatima | Study, Challenge | S5, S6, S7, S14a, S14b |
 

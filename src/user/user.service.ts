@@ -8,6 +8,7 @@ import { DOMAIN_CONFIG } from '../shared/config.js';
 import { DomainError, ProfileIncompleteError, ValidationError } from '../shared/errors.js';
 import type { StudyService } from '../study/index.js';
 import type { TaskService } from '../task/index.js';
+import type { WallNoteService } from '../wall-note/index.js';
 import type {
   AuthGateway,
   AuthSignInResult,
@@ -47,6 +48,7 @@ export interface UserServiceDependencies {
   studyService?: StudyService;
   rewardService?: RewardService;
   challengeService?: ChallengeAccountDeletion;
+  wallNoteService?: WallNoteService;
   onAccountDeleted?: () => void;
   authGateway: AuthGateway;
   clock: Clock;
@@ -104,6 +106,7 @@ export class UserService {
   private readonly studyService: StudyService | undefined;
   private readonly rewardService: RewardService | undefined;
   private readonly challengeService: ChallengeAccountDeletion | undefined;
+  private readonly wallNoteService: WallNoteService | undefined;
   private readonly onAccountDeleted: (() => void) | undefined;
   private readonly authGateway: AuthGateway;
   private readonly clock: Clock;
@@ -118,6 +121,7 @@ export class UserService {
     this.studyService = deps.studyService;
     this.rewardService = deps.rewardService;
     this.challengeService = deps.challengeService;
+    this.wallNoteService = deps.wallNoteService;
     this.onAccountDeleted = deps.onAccountDeleted;
     this.authGateway = deps.authGateway;
     this.clock = deps.clock;
@@ -323,7 +327,8 @@ export class UserService {
    * Order inside ONE database transaction:
    * 1. Lock user_profiles row FOR UPDATE; abort if missing or already deleted.
    * 2. ChallengeService cancels open challenges and refunds wagers via EconomyService.
-   * 3. Each owning service deletes its own tables: TaskService, StudyService, RewardService, ReminderService.
+   * 3. Each owning service deletes its own tables: TaskService, StudyService, RewardService,
+   *    ReminderService and WallNoteService.
    * 4. Anonymise user_profiles (email, display_name, auth_subject -> NULL; deleted_at -> now).
    *    Wallets and economy_transactions remain untouched for balance/audit integrity.
    * 5. COMMIT (and notify leaderboard broadcaster via tx.afterCommit).
@@ -333,9 +338,15 @@ export class UserService {
    *    ReminderService.recordAlert; the database deletion stays committed.
    */
   async deleteAccount(userId: string): Promise<void> {
-    if (!this.taskService || !this.studyService || !this.rewardService || !this.challengeService) {
+    if (
+      !this.taskService ||
+      !this.studyService ||
+      !this.rewardService ||
+      !this.challengeService ||
+      !this.wallNoteService
+    ) {
       throw new Error(
-        'Account deletion dependencies (taskService, studyService, rewardService, challengeService) must be wired',
+        'Account deletion dependencies (taskService, studyService, rewardService, challengeService, wallNoteService) must be wired',
       );
     }
 
@@ -343,6 +354,7 @@ export class UserService {
     const studyService = this.studyService;
     const rewardService = this.rewardService;
     const challengeService = this.challengeService;
+    const wallNoteService = this.wallNoteService;
     const now = this.clock.now();
 
     const authSubject = await this.txManager.run(async (tx) => {
@@ -356,6 +368,7 @@ export class UserService {
       await studyService.deleteAllForUser(tx, userId);
       await rewardService.deleteAllForUser(tx, userId);
       await this.reminderService.deleteAllForUser(tx, userId);
+      await wallNoteService.deleteAllForUser(tx, userId);
 
       const anonymised = await this.userRepository.anonymiseProfile(tx, userId, now);
       if (!anonymised) {

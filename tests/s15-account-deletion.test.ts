@@ -22,6 +22,7 @@ import { FixedClock } from '../src/shared/clock.js';
 import type { Tx } from '../src/shared/types.js';
 import { createStudyService } from '../src/study/index.js';
 import { createTaskService } from '../src/task/index.js';
+import { createWallNoteService } from '../src/wall-note/index.js';
 import {
   AuthProviderError,
   createUserService,
@@ -145,6 +146,7 @@ describe('S15 Account Deletion Key Checks (AC-024, BR-010, ADR-001, ADR-002, ADR
     const taskService = createTaskService({ pool, economyService, clock });
     const studyService = createStudyService({ pool, clock, economyService, reminderService });
     const rewardService = createRewardService({ pool, economyService });
+    const wallNoteService = createWallNoteService(pool, clock);
     const challengeService = new SpyChallengeAccountDeletion();
     let onAccountDeletedCalls = 0;
 
@@ -156,6 +158,7 @@ describe('S15 Account Deletion Key Checks (AC-024, BR-010, ADR-001, ADR-002, ADR
       studyService,
       rewardService,
       challengeService,
+      wallNoteService,
       onAccountDeleted: () => {
         onAccountDeletedCalls += 1;
       },
@@ -182,6 +185,7 @@ describe('S15 Account Deletion Key Checks (AC-024, BR-010, ADR-001, ADR-002, ADR
       reminderService,
       jwtVerifier,
       clock,
+      wallNoteService,
     });
 
     return {
@@ -194,6 +198,7 @@ describe('S15 Account Deletion Key Checks (AC-024, BR-010, ADR-001, ADR-002, ADR
       rewardService,
       reminderService: realReminderService,
       challengeService,
+      wallNoteService,
       userService,
       getOnAccountDeletedCalls: () => onAccountDeletedCalls,
     };
@@ -290,6 +295,17 @@ describe('S15 Account Deletion Key Checks (AC-024, BR-010, ADR-001, ADR-002, ADR
       .post('/api/goals')
       .set('Cookie', accessCookie)
       .send({ text: `${label} read every day` })
+      .expect(201);
+
+    await request(app)
+      .post('/api/wall-notes')
+      .set('Cookie', accessCookie)
+      .send({ text: `${label} private wall note` })
+      .expect(201);
+    await request(app)
+      .post('/api/wall-notes')
+      .set('Cookie', accessCookie)
+      .send({ text: `${label} second private wall note` })
       .expect(201);
 
     // 3. Study data: one STOPPED session with closed segment + study_payments row + matching study award in ledger,
@@ -457,6 +473,7 @@ describe('S15 Account Deletion Key Checks (AC-024, BR-010, ADR-001, ADR-002, ADR
       'study_sessions',
       'rewards',
       'long_term_goals',
+      'wall_notes',
       'scheduled_reminders',
       'reminder_schedules',
     ]) {
@@ -561,6 +578,7 @@ describe('S15 Account Deletion Key Checks (AC-024, BR-010, ADR-001, ADR-002, ADR
       ['study_payments', 1],
       ['rewards', 2],
       ['long_term_goals', 2],
+      ['wall_notes', 2],
       ['reminder_schedules', 2],
       ['scheduled_reminders', 2],
     ] as const) {
@@ -859,6 +877,7 @@ describe('S15 Account Deletion Key Checks (AC-024, BR-010, ADR-001, ADR-002, ADR
       ['study_payments', 1],
       ['rewards', 2],
       ['long_term_goals', 2],
+      ['wall_notes', 2],
       ['reminder_schedules', 2],
       ['scheduled_reminders', 2],
     ] as const) {

@@ -10,6 +10,7 @@ import type { ChallengeService } from '../challenge/index.js';
 import type { StudyService } from '../study/index.js';
 import type { TaskService } from '../task/index.js';
 import type { UserService } from '../user/index.js';
+import type { WallNoteService } from '../wall-note/index.js';
 import { createAuthRouter } from './controllers/auth.controller.js';
 import { createChallengeRouter } from './controllers/challenge.controller.js';
 import { createGoalRouter } from './controllers/goal.controller.js';
@@ -25,6 +26,7 @@ import { createStudentRouter } from './controllers/student.controller.js';
 import { createStudyRouter } from './controllers/study.controller.js';
 import { createTaskRouter } from './controllers/task.controller.js';
 import { createWalletRouter } from './controllers/wallet.controller.js';
+import { createWallNoteRouter } from './controllers/wall-note.controller.js';
 import { createAuthMiddleware } from './middleware/auth.middleware.js';
 import {
   createDevAuthMiddleware,
@@ -46,6 +48,7 @@ export interface AppDependencies {
   rewardService?: RewardService;
   reminderService?: ReminderService;
   challengeService?: ChallengeService;
+  wallNoteService?: WallNoteService;
   jwtVerifier?: JwtVerifier;
   devAuthOptions?: DevAuthOptions;
   clientDistDir?: string;
@@ -103,6 +106,10 @@ export function createApp(deps: AppDependencies): Express {
 
   if (deps.challengeService) {
     apiRouter.use('/challenges', createChallengeRouter(deps.challengeService));
+  }
+
+  if (deps.wallNoteService) {
+    apiRouter.use('/wall-notes', createWallNoteRouter(deps.wallNoteService));
   }
 
   if (deps.leaderboardBroadcaster) {

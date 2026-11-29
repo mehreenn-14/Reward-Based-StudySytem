@@ -1,16 +1,18 @@
-# Product Requirements Document (PRD) — Revision 4
+# Product Requirements Document (PRD) — Revision 5
 
 ## 0. Revision note
+
+Revision 5 (2026-11-29) records the approved Personal Wall Notes feature. Changes introduced in this revision are tagged **[REV5]**; §9 lists them. Revisions 4, 3 and 2 remain as recorded. Revision 5 adds FR-015, BR-023 and AC-025 and extends account-deletion coverage to include wall notes.
 
 Revision 4 (2026-11-24) records the decisions the team approved after the Stage 2 review of the architecture documents. Every change introduced in this revision is tagged **[REV4]**; §9 lists them. Revision 3 and Revision 2 tags are kept as they were. Revision 4 changes only what the review showed was missing: streak rules (BR-021), Task editing (BR-022), and acceptance criteria for password recovery and account deletion (AC-023, AC-024).
 
 Revision 3 records the decisions the team made after the instructor's review (open questions in the ADRs and PRD had to be resolved before implementation). Every change introduced in this revision is tagged **[REV3]**. Changes from Revision 2 keep their **[REV2]** tag. Anything not tagged is unchanged from Revision 2 or earlier. §9 lists each Revision 3 change, what it replaces and why.
 
-Revision 3 and Revision 4 contain only decisions the team agreed. Nothing has been added that the team did not decide.
+Revisions 3, 4 and 5 contain only decisions the team agreed. Nothing has been added that the team did not decide.
 
 ## 1. Purpose
 
-This document consolidates the team's approved Functional Requirements (FRs), non-functional requirements, constraints, business rules and accepted/rejected Step 10 decisions, plus the [REV2] and [REV3] corrections. Details the team has not supplied remain unresolved in §8 rather than being inferred.
+This document consolidates the team's approved Functional Requirements (FRs), non-functional requirements, constraints, business rules and accepted/rejected Step 10 decisions, plus the [REV2] through [REV5] corrections. Details the team has not supplied remain unresolved in §8 rather than being inferred.
 
 ## 2. Glossary
 
@@ -35,6 +37,7 @@ This document consolidates the team's approved Functional Requirements (FRs), no
 19. **Pending / Completed / Overdue**: Task statuses as defined by BR-002 to BR-004 and BR-006. An Overdue Task remains on the list and can still be completed, earning the usual Coins and Points.
 20. **Challenge** **[REV2]**: A Points contest between two Students. See FR-010 and BR-008 to BR-011, BR-018.
 21. **Reward Store** **[REV3]**: The Student's own list of Rewards that the Student has created. Each Student has their own Reward Store; other Students cannot see or use it.
+22. **Personal Wall Note [REV5]**: A private, free-text note on the Student's home dashboard. It is separate from Long-Term Goals and has no completion state or currency value (BR-023).
 
 ## 3. Functional Requirements (FR)
 
@@ -54,6 +57,7 @@ This document consolidates the team's approved Functional Requirements (FRs), no
 | **FR-012** | The system shall categorize tasks as pending, completed and overdue. |
 | **FR-013** | **[REV2, changed REV3]** The system shall allow a Student to create, edit and delete Rewards in their own Reward Store, each with a title and a Coin cost. Rewards have no associated Task. |
 | **FR-014** | **[REV2]** The system shall allow a Student to create, edit and delete Long-Term Goals (free text). |
+| **FR-015 [REV5]** | The system shall allow a Student to create, view, edit and delete private Personal Wall Notes on the home dashboard. The wall is displayed to the left of the dashboard content on wide screens and stacks with it on narrow screens. Notes are limited by BR-023. |
 
 ## 4. Non-Functional Requirements (NFR)
 
@@ -91,6 +95,7 @@ This document consolidates the team's approved Functional Requirements (FRs), no
 - **BR-020 — Reminders [REV3]:** A reminder schedule is either one-off (a date and time) or daily (a time). Each has a message of 1 to 100 characters. A Student can have up to 10 schedules. Times are in the Student's local timezone. Reminders are sent to the Student's registered email address and are not tied to Tasks.
 - **BR-021 — Streaks [REV4]:** The Student sets a minimum number of study minutes per Day, a whole number from 1 to 1440. A change applies from the day it is made and never re-judges earlier Days. A Day meets the streak when its total study minutes (BR-005, BR-015) are at least the minimum in force on that Day. The current streak is the number of consecutive Days that met it, ending today if today has met it and otherwise ending yesterday. Streaks earn no Coins or Points.
 - **BR-022 — Task editing [REV4]:** A Student can change the priority of a Pending Task (BR-014) and the target date of any Task that is not completed (BR-006). A completed Task cannot be edited. The priority of an Overdue Task cannot be changed. No other Task field is editable.
+- **BR-023 — Personal Wall Notes [REV5]:** Notes belong only to the signed-in Student and are not visible to other Students. Each Student may have up to 10 notes. Note text is trimmed and must contain 1–500 characters. A Student can create, view, edit and delete notes from the home dashboard. Notes are separate from Long-Term Goals, are not connected to Tasks, and earn no Points or Coins. Account deletion removes all of the Student's notes.
 
 ## 7. Acceptance Criteria (Given-When-Then)
 
@@ -119,7 +124,8 @@ This document consolidates the team's approved Functional Requirements (FRs), no
 | **AC-021** | FR-011, BR-020 | **[REV3]** **Given** a Student defines a one-off or daily reminder with a message of 1–100 characters, **Then** it is saved; **Given** the Student already has 10 schedules, **When** they try to add another, **Then** it is rejected. |
 | **AC-022** | FR-004, BR-015, BR-019 | **[REV3]** **Given** a Student already has an active Study Session, **When** they start another, **Then** it is rejected. **Given** a Student studied 30 minutes before local midnight and 20 minutes after it in one session, **Then** the 30 minutes count toward the earlier Day's Study Hours and the 20 minutes toward the next Day's. **Given** a session is interrupted, **Then** time up to the last heartbeat is counted and paid the next time the Student opens the product. |
 | **AC-023** | CON-001, §8 item 7 | **[REV4]** **Given** a Student who has forgotten their password, **When** they request recovery and follow the emailed link, **Then** they can set a new password and sign in with it; **Given** an expired or already used link, **Then** the new password is rejected. |
-| **AC-024** | §8 item 7, BR-010 | **[REV4]** **Given** a Student deletes their account, **When** the deletion completes, **Then** their open challenges are cancelled and wagers returned, their personal data (email, display name, Tasks, study sessions, goals, Reward Store, reminders) is removed, their Points and Coins ledger rows remain without personal data, they no longer appear on the leaderboard, and they can no longer sign in. |
+| **AC-024** | §8 item 7, BR-010 | **[REV4, extended REV5]** **Given** a Student deletes their account, **When** the deletion completes, **Then** their open challenges are cancelled and wagers returned, their personal data (email, display name, Tasks, study sessions, goals, Personal Wall Notes, Reward Store, reminders) is removed, their Points and Coins ledger rows remain without personal data, they no longer appear on the leaderboard, and they can no longer sign in. |
+| **AC-025 [REV5]** | FR-015, BR-023 | **Given** a Student creates a note with 1–500 characters, **Then** the trimmed note is saved and visible only to that Student on the home dashboard. **Given** the Student edits or deletes one of their notes, **Then** only that note changes. **Given** text is empty or longer than 500 characters, or the Student already has 10 notes, **Then** the request is rejected without changing notes. **Given** two create requests arrive concurrently when fewer than 10 notes remain, **Then** no more than 10 notes are saved. |
 
 ## 8. Open Questions
 
@@ -140,6 +146,12 @@ This document consolidates the team's approved Functional Requirements (FRs), no
 Technology choices (programming language, framework, database access, test framework, authentication provider and email plan) are not requirements and are decided in the architecture decision records, not here.
 
 ## 9. Change log
+
+### Revision 5 change log
+
+| # | Change | Reason |
+|---|---|---|
+| 1 | FR-015, BR-023, AC-025; Glossary 22; AC-024 extended | The approved dashboard Personal Wall Notes feature needs explicit privacy, limits, CRUD and account-deletion requirements. |
 
 ### Revision 4 change log
 

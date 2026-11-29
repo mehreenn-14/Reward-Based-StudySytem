@@ -800,7 +800,7 @@
 }
 
 /* ==========================================================================
-   Round 2: centred title, classy inputs, flush sidebar, ancient timer
+   Round 2: centred title, classy inputs, bottom navigation, ancient timer
    ========================================================================== */
 
 .auth-hero__row {
@@ -889,26 +889,6 @@
 .shop-stock .input,
 .shop-stock .select {
   border-color: var(--color-bark-ink);
-}
-
-/* Sidebar touches the left viewport edge (desktop) */
-@media (min-width: 768px) {
-  .rail-sidebar {
-    top: 0;
-    left: 0;
-    bottom: 0;
-    height: 100vh;
-    border-radius: 0 30px 30px 0;
-  }
-
-  .rail-sidebar::before {
-    border-left: 0;
-    border-radius: 0 30px 30px 0;
-  }
-
-  .app-shell {
-    padding-left: calc(108px + 1.6rem);
-  }
 }
 
 /* Study: ancient bronze-and-lacquer timer plaque */

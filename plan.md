@@ -1,8 +1,8 @@
-# plan.md — Version 13
+# plan.md — Version 14
 
-**Date:** 2026-11-28 | **Deadline:** 27 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2, S3, S4, S5, S6, S8, S9, S10, S11, S13 and S15 done; S12 next (B), S7/S14a/S14b (C)
+**Date:** 2026-11-29 | **Deadline:** 29 November 2026 (check the exact time in the D4 brief) | **Status:** S0, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14a/S14b, S15, S17 done.
 
-plan.md is a living artefact. Every change creates a new saved version (`plan-v13.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
+plan.md is a living artefact. Every change creates a new saved version (`plans/plan-v14.md`, …) or a retrievable Git commit, and the version history at the bottom is updated.
 
 ---
 
@@ -13,17 +13,17 @@ A web-based study platform for Students (client: Palwasha Atif) who struggle wit
 - Tasks, a study timer and streaks.
 - **Points** (reset every UTC month) drive a live leaderboard and can be staked in challenges.
 - **Coins** (never reset, no cap) are earned by completing Tasks and studying, and are spent on Rewards from the Student's own Reward Store.
-- Email reminders and Long-Term Goals support consistency.
+- Email reminders, Long-Term Goals and private Personal Wall Notes support consistency.
 
-Source: Deliverable 1 summary and PRD Revision 4 (`validatedPRD.md`).
+Source: Deliverable 1 summary and PRD Revision 5 (`validatedPRD.md`).
 
 ## 2. Project context
 
 | Document | Status |
 |---|---|
-| `validatedPRD.md` (Revision 4) | Updated 2026-11-24: BR-021 streaks, BR-022 Task editing, AC-023 password recovery, AC-024 account deletion; AC-003 and AC-005 extended |
-| `ADR-001` to `ADR-005` (revision 4), `ADR-006` (revision 2) | Accepted (2026-11-24) |
-| `architecture.md`, `AGENTS.md` | Regenerated to match PRD Revision 4 and the ADRs (2026-11-24) |
+| `validatedPRD.md` (Revision 5) | Updated 2026-11-29: FR-015, BR-023 and AC-025 Personal Wall Notes; AC-024 includes notes |
+| `ADR-001` (revision 5), `ADR-002` to `ADR-005` (revision 4), `ADR-006` (revision 2), `ADR-007` | Accepted (2026-11-29) |
+| `architecture.md`, `AGENTS.md` | Regenerated to match PRD Revision 5 and ADR-007 (2026-11-29) |
 
 Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQL with the `pg` driver (no ORM, timestamp-prefixed migrations), Vitest and supertest, Supabase Auth through `@supabase/supabase-js`, JWT verification with `jose`, Brevo (free plan) with a console/log adapter, local hosting.
 
@@ -33,8 +33,9 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 - One application instance, hosted locally (ADR-001, ADR-006).
 - Internet access is available for Supabase Auth and Brevo (CON-002).
 - The free plans suit development and the demonstration only (ADR-005).
-- All PRD open questions are closed in Revision 4.
+- All PRD open questions are closed (Revision 4); Revision 5 records the approved Personal Wall Notes feature.
 - Technical abuse-prevention safeguard (not in PRD): Long-Term Goal text is limited to 1–500 trimmed characters (`GOAL_TEXT_MIN_LENGTH = 1`, `GOAL_TEXT_MAX_LENGTH = 500`); PRD FR-014 states "free text" with no upper bound.
+- Personal Wall Notes (PRD Revision 5, ADR-007): a dedicated `WallNoteService` owns `wall_notes`; up to 10 private, trimmed 1–500-character notes per Student; an advisory lock makes the create limit safe under concurrency; account deletion removes notes in its transaction.
 - S13 approved implementation assumptions and recorded ADR-005 deviation: `reminder_schedules.recipient_email` and `RequestContext.userEmail` (populated by auth middleware alongside `userId` and `userTimezone`) are used so `ReminderService` sends to the registered email without violating `ADR-001` (no `ReminderService → UserService` call and no undocumented read of `user_profiles`); one-off reminders already in the past (`<= clock.now()`) are rejected; non-existent DST spring-forward local times map to the first valid instant after the gap and ambiguous fall-back times use the first occurrence; failure notices use `POST /api/reminders/notices` (honouring `ADR-005`'s "No GET route changes data" rule); Brevo uses Node's built-in `fetch` with a 15-second `AbortSignal` timeout (`BREVO_TIMEOUT_MS = 15_000`) and no extra library.
 - S15 approved implementation decisions: provisioning runs idempotently inside `UserService.signUp` and `UserService.signIn` (strictly after the external auth-provider call, outside any DB transaction) and `auth.middleware.ts` resolves active profiles via `UserService.getActiveByAuthSubject`, so clearing `auth_subject = NULL` on account deletion immediately rejects old unexpired JWT cookies with `401 UNAUTHORIZED` without re-provisioning a deleted account; `DELETE /api/profile` returns `200 { deleted: true }` and clears both HttpOnly auth cookies on DB commit even if `AuthGateway.deleteUser` fails afterwards (recording a non-PII `ACCOUNT_DELETION_PROVIDER_FAILED` alert via `ReminderService.recordAlert`); incomplete profiles remain restricted to `/api/me` and `/api/profile/setup` (`409 PROFILE_INCOMPLETE` on `DELETE /api/profile` until setup finishes).
 - S6 approved implementation decisions and recorded deviations (`evidence/S6.md`): forward-only migration `202611281200_add_study_payments_day_minutes_total.sql` adds `day_minutes_total INTEGER NOT NULL DEFAULT 0 CHECK (day_minutes_total >= 0)` while keeping the merged S5 migration's `coins_paid` and `points_paid` column names (storing cumulative Day totals, differing from ADR-003's `coins_total_paid`/`points_total_paid`) so merged migrations and S15 tests stay untouched; interrupted and timed-out sessions are finalised and paid inside `GET /api/study/sessions/current` (inherited from S5, deviating from ADR-005's "No GET route changes data" rule); `StudyService.finalizeTimedOut()` pays timed-out sessions atomically but has no periodic scheduler caller until S12 lands.
@@ -56,8 +57,8 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 
 | | Mehreen (A) | Tehreem (B) | Fatima (C) |
 |---|---|---|---|
-| Services | User, Task, Reward, Reminder | Economy | Study, Challenge |
-| Slices | S1, S2, S3, S8, S9, S10, S13, S15 | S4, S11, S12, Economy side of S14a/S14b | S5, S6, S7, S14a, S14b |
+| Services | User, Task, Reward, Reminder, WallNote (shared with team) | Economy | Study, Challenge |
+| Slices | S1, S2, S3, S8, S9, S10, S13, S15, S17 (All) | S4, S11, S12, Economy side of S14a/S14b | S5, S6, S7, S14a, S14b |
 | Extra | plan.md and versions, README, run instructions, Supabase and Brevo setup | Testing-evidence table, quality-gate checklist, instruction manual (NFR-001) | Final report with CCP analysis, Group Contribution Log |
 
 **Cross-review.** The decision (Accept / Revise / Reject) is given by one reviewer per member: Mehreen reviews Fatima's slices, Fatima reviews Tehreem's, Tehreem reviews Mehreen's. Where a slice uses the Economy service (S6, S9, S14a, S14b), Tehreem also gives a written check of the Economy interaction. It is recorded in the Workflow Evidence Log but is not the decision.
@@ -76,14 +77,15 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | S8 | Reward Store: create, edit, delete | FR-013, BR-016 | A | S1 | AFK | 1 | Done |
 | S9 | Buy a Reward with confirmation, repeat-safe | FR-008, BR-012 | A (Economy check by B) | S4, S8 | HITL | 1 | Done |
 | S11 | Live leaderboard: top 10 plus own row | FR-007, NFR-004 | B | S4, S1 | HITL | 1 | Done |
-| S7 | Streaks: set minimum, derived streak | FR-005, BR-005, BR-021 | C | S5 | AFK | 2 | Not started |
-| S12 | Scheduler (settle, reset, finalise timed-out sessions) and monthly reset (UTC) | FR-009, BR-007 | B | S4 (settle hook in S14b, finalise hook in S5) | HITL | 2 | Not started |
+| S7 | Streaks: set minimum, derived streak | FR-005, BR-005, BR-021 | C | S5 | AFK | 2 | Done |
+| S12 | Scheduler (settle, reset, finalise timed-out sessions) and monthly reset (UTC) | FR-009, BR-007 | B | S4 (settle hook in S14b, finalise hook in S5) | HITL | 2 | Done |
 | S13 | Email reminders: one-off, daily, rolling queue, retries, expiry, notice, timezone change | FR-011, BR-020 | A | S1 | HITL | 2 | Done |
-| S14a | Challenges: send (lookup by display name), accept with escrow, reject, cancel, restrictions | FR-010, BR-008 to BR-010, BR-018 | C (Economy check by B) | S1, S4 | HITL | 2 | Not started |
-| S14b | Challenge settlement: winner, tie | BR-010, BR-011 | C (Economy check by B) | S14a | HITL | 2 | Not started |
+| S14a | Challenges: send (lookup by display name), accept with escrow, reject, cancel, restrictions | FR-010, BR-008 to BR-010, BR-018 | C (Economy check by B) | S1, S4 | HITL | 2 | Done |
+| S14b | Challenge settlement: winner, tie | BR-010, BR-011 | C (Economy check by B) | S14a | HITL | 2 | Done |
 | S10 | Long-Term Goals | FR-014 | A | S1 | AFK | 2 | Done |
 | S15 | Account deletion (integration slice) | AC-024, BR-010 | A | S1, S2, S5, S8, S10, S13, S14a/b | HITL | 3 | Done |
-| S16 | Final validation, manual, report | NFR-001, CCP, Gate 5 | All | all | n/a | 3 | Not started |
+| S17 | Personal Wall Notes: private dashboard CRUD, concurrent-safe 10-note limit, account-deletion cleanup | FR-015, BR-023, AC-025, AC-024, ADR-007 | All | S1, S15 | HITL | 2 | Done |
+| S16 | Final validation, manual, report | NFR-001, CCP, Gate 5 | All | all, S17 | n/a | 3 | Done |
 
 Priority 1 is the core earn, spend and rank loop. If time runs short, cuts are made in this order: S15 first, then S10, then S7. Each cut is recorded in the next plan version and in the PRD so the documents do not drift from the product.
 
@@ -110,6 +112,7 @@ Each slice is accepted against the PRD criteria listed. "Key checks" are the neg
 | S14a | AC-010, AC-020 | Self-challenge rejected; second open challenge between the same two rejected, also under simultaneous requests; deadline outside the current month rejected; accept after the deadline rejected; accept needs enough Points for both; two simultaneous accepts; wager of 0 and 1 |
 | S14b | AC-010 | Winner receives 2×wager; tie returns each wager; only Points earned between acceptance and deadline count; study paid after the deadline does not count |
 | S15 | AC-024 | Open challenges cancelled and wagers returned; personal data cleared; ledger kept without personal data; Student leaves the leaderboard and cannot sign in |
+| S17 | AC-025, AC-024 | Notes are private and newest-first; trimmed text of 1 and 500 characters accepted, empty and 501 rejected; other Students cannot read/edit/delete them; 11th note rejected; concurrent creates never exceed 10; account deletion removes all notes |
 | S16 | Gate 5, AC-013 | Main flows end to end; important edge cases; NFR-004 measured; manual opens |
 
 ## 6. Order and schedule
@@ -127,12 +130,12 @@ Friday 27 Nov is the deadline day, not a buffer. **Feature freeze is Thursday ev
 
 - **S4 comes first.** It delivers `createWallet`, `award`, `spendCoins` and `isProcessed`. **S4 is done (v09).** A and C build against the real `PgEconomyService`; the stub is kept only for tests that need it. The stub follows the contract in ADR-002 (duplicate returns `applied:false`).
 - **Dev auth stub.** Until S1 is merged, C builds S5 against a stub that injects `user_id` and timezone into the request context. Replacing it is part of S1's integration.
-- **Replacing a stub is part of the slice.** When S4 merges, A switches S1 and S3 over (the `InMemoryEconomyService` and its `TODO(S4)` markers in `src/index.ts` and provisioning) and C switches S6 over. Each switch is recorded as integration evidence. **Status at v13: S4, S6, S9 and S11 are all wired against `PgEconomyService` in `src/index.ts` with all `TODO(S4)` and `TODO(S6)` markers removed (`evidence/S4.md`, `evidence/S6.md`, `evidence/S9.md`, `evidence/S11.md`).**
+- **Replacing a stub is part of the slice.** When S4 merges, A switches S1 and S3 over (the `InMemoryEconomyService` and its `TODO(S4)` markers in `src/index.ts` and provisioning) and C switches S6 over. Each switch is recorded as integration evidence. **Status at v14: S4, S6, S9, S11, S12, S14a and S14b are all wired against `PgEconomyService` in `src/index.ts` with all `TODO(S4)` and `TODO(S6)` markers removed (`evidence/S4.md`, `evidence/S6.md`, `evidence/S9.md`, `evidence/S11.md`, `evidence/S14a.md`, `evidence/S14b.md`).**
 - **Economy contract:** agreed by all three in S0 and changed only after telling the others.
 - **Leaderboard read.** B reads `user_profiles` for display names in `EconomyService`'s repository, which is the read-only exception recorded in ADR-001 (not a general permission).
-- **Scheduler.** B builds it in S12 with three idempotent steps: `settleDue()`, `resetDue()`, `finalizeTimedOut()`. At first only the reset runs. C adds `settleDue` when S14b is finished; `StudyService.finalizeTimedOut()` is implemented (S5) and pays timed-out sessions atomically (S6), ready to be called by the S12 scheduler.
+- **Scheduler.** B built it in S12 with three idempotent steps: `settleDue()`, `resetDue()`, `finalizeTimedOut()`. **Status at v14:** all three steps (`challengeService.settleDue()`, `economyService.resetDue()`, and `studyService.finalizeTimedOut()`) are wired in `src/index.ts`.
 - **Alerts.** Code writes operator alerts only through `ReminderService.recordAlert`. **Done in S13:** `PgReminderService.recordAlert` persists to `system_alerts` (`NoopReminderService.recordAlert` logs for non-S13 test stubs).
-- **Account deletion seams (S15, v12):** `UserService.deleteAccount` is wired in `src/index.ts` to real `TaskService`, `StudyService` (`study_payments`, `study_segments`, `study_sessions`; `TODO(S7)` in `src/study/study.repository.ts` for `streak_settings`), `RewardService` (`rewards`, `long_term_goals`), and `PgReminderService` (`scheduled_reminders`, `reminder_schedules`). `ChallengeService` is still pending: C implements `ChallengeAccountDeletion.cancelOpenChallengesForUser(tx, userId)` (`src/challenge/index.ts`) and replaces `PendingChallengeAccountDeletion` (`TODO(S14a)`) in `src/index.ts` when S14a/S14b lands.
+- **Account deletion seams (S15, updated v14):** `UserService.deleteAccount` is wired in `src/index.ts` to real `TaskService`, `StudyService` (`study_payments`, `study_segments`, `study_sessions`, `streak_settings`), `RewardService` (`rewards`, `long_term_goals`), `PgReminderService` (`scheduled_reminders`, `reminder_schedules`), and `WallNoteService` (`wall_notes`, ADR-007). `PendingChallengeAccountDeletion` remains the `ChallengeAccountDeletion` seam in `src/index.ts` (`TODO(S14b/S15)`) until challenge cancellation on deletion is wired into `ChallengeService`.
 - **Migrations.** Timestamp-prefixed (`YYYYMMDDHHmm_name.sql`). Each member writes migrations only for their own tables. The baseline tables are created in S0.
 
 ## 8. Implementation loop and quality gates (for every slice)
@@ -170,6 +173,7 @@ Loop: select slice → load context → refine criteria and tests → choose HIT
 | v11 | 2026-11-28 | S9 done (HITL) and S4/S11 integration reflected: `POST /api/rewards/:id/buy` (protected, JSON-only, strict `{ requestId }` UUID body rejecting unknown/client-cost fields with `400`, minimal `200 { status: 'PURCHASED', requestId }` response, no purchase history route), `RewardService.buyReward` orchestrating one transaction in ADR-002 ASR 3 order (`EconomyService.isProcessed` for `purchase:{user_id}:{request_id}` → `RewardRepository.findByIdForUser` reading stored cost from Student's own Reward → `EconomyService.spendCoins` writing `REDEEM` with `ref_type = 'REWARD'`, `ref_id = reward.id` and no FK to `rewards`; `409 INSUFFICIENT_COINS` rolls back cleanly), wired against real `PgEconomyService` in `src/index.ts`, React Reward Store `Buy` button + confirmation dialog (title, cost, Confirm, Cancel, retry-safe `requestId` reuse and in-flight guard via `client/src/rewardPurchaseFlow.ts`, clear insufficient-Coins/success feedback, header wallet refresh via `GET /api/wallet`), S9 real-DB/concurrency/client key-check tests (`tests/s9-buy-reward.test.ts`, 12 tests) and `src/reward` → `src/economy/index.js` architecture checks (`tests/architecture.test.ts`, 11 tests) with 16 test files and 155 tests passing; recorded in `evidence/S9.md`. Also marked S11 `Done` (merged to `main` in PR #9; S4 completion and S11 integration recorded in `evidence/S4.md` and `evidence/S11.md`). |
 | v12 | 2026-11-28 | S15 done (HITL) and S5 integration reflected: repaired PR #12 S5 merge-conflict regressions across wiring, client views/API, migrations test, and `tests/s5-study.test.ts` (14/14 passing) and marked S5 `Done`; added owning-service `deleteAllForUser(tx, userId)` to `StudyService` (`study_payments`, `study_segments`, `study_sessions` in child-before-parent order with `TODO(S7)` for `streak_settings`), `TaskService`, `RewardService` (`rewards`, `long_term_goals`), and `ReminderService` (`scheduled_reminders`, `reminder_schedules`, clearing `recipient_email` copies while keeping `system_alerts`), plus pending `ChallengeAccountDeletion` interface/`PendingChallengeAccountDeletion` stub (`TODO(S14a)`) in `src/challenge/index.ts`; added `AuthGateway.deleteUser` (`SupabaseAuthGateway` server-side `auth.admin.deleteUser` with `service_role` key + `FakeAuthGateway`), `UserService.deleteAccount` (single transaction: lock `FOR UPDATE` → Challenge cancel → owning-service deletes → anonymise `user_profiles` keeping reconciled `wallets` and `economy_transactions` → `tx.afterCommit` leaderboard notify → COMMIT → `AuthGateway.deleteUser` outside any transaction → non-PII `ACCOUNT_DELETION_PROVIDER_FAILED` alert via `ReminderService.recordAlert` on failure), `UserService.getActiveByAuthSubject` with provisioning in `signUp`/`signIn` so old session cookies get `401`, `DELETE /api/profile` (JSON-only, strict empty body, clears both auth cookies), React Profile "Delete my account" danger section with confirmation dialog and `client/src/accountDeletionFlow.ts`, S15 real-DB/study/leaderboard/client tests (`tests/s15-account-deletion.test.ts`, 7 tests) and S15 architecture boundary assertions (`tests/architecture.test.ts`, 12 tests) with 18 test files and 178 tests passing, `npm run typecheck` and `npm run build` green; recorded in `evidence/S15.md`. |
 | v13 | 2026-11-28 | S6 done (HITL): forward-only migration `202611281200_add_study_payments_day_minutes_total.sql` adding `day_minutes_total INTEGER NOT NULL DEFAULT 0 CHECK (day_minutes_total >= 0)` to `study_payments` (keeping merged `coins_paid`/`points_paid` column names and S15 tests untouched); fixed `StudyRepository.getPaidSoFarForDay` to query cumulative Day totals by `(user_id, local_date)` across all sessions, added `countClosedSegmentsForSession` for session-state-derived `event_no`, and updated `insertPaymentRow` (`ON CONFLICT (session_id, event_no, local_date) DO NOTHING`); implemented atomic per-Day differential payment (`payTouchedDays`) in `StudyService` inside `pause`, `stop`, `lazyFinalizeOpenSession` (interrupted/timed-out), and `finalizeTimedOut()` using `DOMAIN_CONFIG.STUDY_MINUTES_PER_COIN` (3), `DOMAIN_CONFIG.STUDY_MINUTES_PER_POINT` (6), `EconomyService.award` with `study:{user_id}:{session_id}:{event_no}:{local_date}` (`refType: 'STUDY'`, `refId: sessionId`), skipping zero-diff awards and zero-segment stops, and rolling back completely on award failure; required `economyService` on `createStudyService` (all `TODO(S6)` markers removed); added minimal React wallet refresh (`onStudyPaid={refreshWallet}`) and earned Coins/Points notice in `StudyPage.tsx`/`App.tsx`/`api.ts`; added 12 real-DB + real `PgEconomyService` tests (`tests/s6-study-earnings.test.ts`), `study_payments` migration checks (`tests/migrations.test.ts`), and S6 `StudyService` boundary assertions (`tests/architecture.test.ts`) with 19 test files and 192/192 tests passing, `npm run typecheck` and `npm run build` green; recorded in `evidence/S6.md`. |
+| v14 | 2026-11-29 | S17 Personal Wall Notes done (PRD Revision 5, ADR-007) and integration/test stabilisation: added dedicated `WallNoteService`/`wall_notes` boundary (`202611291100_create_wall_notes.sql`, `/api/wall-notes`, named limits 10 notes / 1–500 trimmed chars, serialized create advisory lock, active-profile `FOR SHARE` lock, `UserService` account-deletion cleanup); added collapsible left-side dashboard wall panel (`client/src/WallNotesPanel.tsx`) with scrollable dashboard content, sticky desktop wall, and fixed bottom navigation bar; wired `studyService.finalizeTimedOut()` alongside `challengeService.settleDue()` in the S12 scheduler (`src/index.ts`); fixed merge/clock regressions in `StudyService` payments and S7/S14a/S14b tests (24 test files, 242/242 tests passing, `npm run typecheck` and `npm run build` green); synced `README.md`, `plan.md`, and saved `plans/plan-v14.md`. |
 
 ## 11. Stage 2 review: findings and resolutions
 

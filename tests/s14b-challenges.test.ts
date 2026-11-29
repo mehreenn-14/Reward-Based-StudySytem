@@ -308,7 +308,6 @@ describe('S14b Challenge settlement: winner, tie, window boundaries, reconciliat
     await awardAt(economyService, clock, '2026-11-28T09:00:00.000Z', c.userId, 'sc', 50, 0);
 
     const dueCh = await challengeService.send(a.userId, { recipientId: b.userId, wager: 20, deadline: '2026-11-30T23:00:00.000Z' });
-    const activeCh = await challengeService.send(a.userId, { recipientId: c.userId, wager: 10, deadline: '2026-12-10T10:00:00.000Z' });
 
     // Accept dueCh in Nov, roll back a manual settleEscrow and verify 0 events
     clock.set('2026-11-28T12:00:00.000Z');
@@ -326,11 +325,12 @@ describe('S14b Challenge settlement: winner, tie, window boundaries, reconciliat
     ).rejects.toThrow('force rollback');
     expect(events).toEqual([]);
 
-    // Accept activeCh in Dec 1 tick? Set clock to Dec 1, accept activeCh after Dec reset? No, accept activeCh in Nov before reset:
-    // Note: activeCh deadline in Dec is invalid per BR-010, so test activeCh with a direct ACCEPTED row in Dec or Nov:
+    // Simulate a still-unsettled ACCEPTED challenge holding reserved_points across the tick
+    // (inserted directly because send() enforces BR-010 same-UTC-month deadlines).
     await pool.query(
-      `UPDATE challenges SET state = 'ACCEPTED', accepted_at = '2026-11-28T12:00:00Z' WHERE id = $1`,
-      [activeCh.id],
+      `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, accepted_at, created_at)
+       VALUES ($1, $2, 10, '2026-12-10T10:00:00Z', 'ACCEPTED', '2026-11-28T12:00:00Z', '2026-11-28T10:00:00Z')`,
+      [a.userId, c.userId],
     );
     await pool.query(
       `UPDATE wallets SET points_balance = points_balance - 10, reserved_points = reserved_points + 10 WHERE user_id IN ($1, $2)`,
@@ -375,7 +375,18 @@ describe('S14b Challenge settlement: winner, tie, window boundaries, reconciliat
       challengeService.accept(a.userId, newCh.id),
     ]);
 
-    const aList = await request(app).get('/api/challenges').set('Cookie', a.cookie);
+    // Re-sign in at the advanced clock time because initial access cookies expire after 1 hour.
+    const aSignIn = await request(app).post('/api/auth/sign-in').send({ email: 'r1@example.com', password: 'password123' });
+    const bSignIn = await request(app).post('/api/auth/sign-in').send({ email: 'r2@example.com', password: 'password123' });
+    const cSignIn = await request(app).post('/api/auth/sign-in').send({ email: 'r3@example.com', password: 'password123' });
+    expect(aSignIn.status).toBe(200);
+    expect(bSignIn.status).toBe(200);
+    expect(cSignIn.status).toBe(200);
+    const aCookie = getAccessCookie(aSignIn);
+    const bCookie = getAccessCookie(bSignIn);
+    const cCookie = getAccessCookie(cSignIn);
+
+    const aList = await request(app).get('/api/challenges').set('Cookie', aCookie);
     expect(aList.status).toBe(200);
     const resolved = (aList.body.challenges as Array<Record<string, unknown>>).find((x) => x.id === dueCh.id);
     expect(resolved).toMatchObject({ state: 'RESOLVED', result: 'WON', wager: 10 });
@@ -383,11 +394,13 @@ describe('S14b Challenge settlement: winner, tie, window boundaries, reconciliat
     expect(resolved).not.toHaveProperty('userTimezone');
     expect(resolved).not.toHaveProperty('coinsBalance');
 
-    const bList = await request(app).get('/api/challenges').set('Cookie', b.cookie);
+    const bList = await request(app).get('/api/challenges').set('Cookie', bCookie);
+    expect(bList.status).toBe(200);
     const bResolved = (bList.body.challenges as Array<Record<string, unknown>>).find((x) => x.id === dueCh.id);
     expect(bResolved).toMatchObject({ state: 'RESOLVED', result: 'LOST', wager: 10 });
 
-    const cList = await request(app).get('/api/challenges').set('Cookie', c.cookie);
+    const cList = await request(app).get('/api/challenges').set('Cookie', cCookie);
+    expect(cList.status).toBe(200);
     expect((cList.body.challenges as Array<Record<string, unknown>>).find((x) => x.id === dueCh.id)).toBeUndefined();
   });
 });

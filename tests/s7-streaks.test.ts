@@ -247,7 +247,7 @@ describe('S7 Streaks API, Validation & Database Integration (FR-005, BR-005, BR-
     const reminderService = new NoopReminderService();
     const userService = createUserService({
       pool,
-      economyService: spyEconomy,
+      economyService: innerEconomy,
       reminderService,
       authGateway,
       clock,
@@ -423,12 +423,19 @@ describe('S7 Streaks API, Validation & Database Integration (FR-005, BR-005, BR-
     );
     expect(day1Rows.rows).toEqual([{ effective_from: '2026-11-27', min_minutes: 45 }]);
 
-    // Next day: change to 60 -> earlier row remains 45
+    // Next day: change to 60 -> earlier row remains 45 (re-sign in because JWT expires after 1 hour)
     clock.set('2026-11-28T10:00:00.000Z');
-    await request(app)
+    const signInDay2 = await request(app)
+      .post('/api/auth/sign-in')
+      .send({ email: 'hist@example.com', password: 'password123' });
+    expect(signInDay2.status).toBe(200);
+    const day2Cookie = getAccessCookie(signInDay2);
+
+    const day2Put = await request(app)
       .put('/api/study/streak/minimum')
-      .set('Cookie', cookie)
+      .set('Cookie', day2Cookie)
       .send({ minimumMinutes: 60 });
+    expect(day2Put.status).toBe(200);
 
     const bothRows = await pool.query<{ effective_from: string; min_minutes: number }>(
       `SELECT effective_from::text AS effective_from, min_minutes FROM streak_settings WHERE user_id = $1 ORDER BY effective_from`,
