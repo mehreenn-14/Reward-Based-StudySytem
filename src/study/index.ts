@@ -27,12 +27,20 @@ export {
   type StudySessionState,
 } from './study.timer.js';
 export {
+  calculateCurrentStreak,
+  previousDay,
+  type MinimumHistoryEntry,
+  type StreakEndsOn,
+  type StreakResult,
+} from './study.streak.js';
+export {
   buildStudyAwardKey,
   StudyService,
   type DayEndedNoticeDto,
   type FinalizeTimedOutResult,
   type InterruptedNoticeDto,
   type PaymentSummaryItem,
+  type StreakResponse,
   type StudyConfirmationDto,
   type StudySessionDto,
   type StudyStateResponse,

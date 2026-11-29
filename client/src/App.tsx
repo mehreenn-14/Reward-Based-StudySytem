@@ -20,7 +20,11 @@ import {
   type ReminderFailureNoticeData,
   type WalletBalancesData,
 } from './api';
+<<<<<<< HEAD
 import { AuthEntrance } from './AuthEntrance';
+=======
+import { ChallengesPage } from './ChallengesPage';
+>>>>>>> bbb81016a73351cf36dea89736e9df3c4b754e71
 import { GoalsPage } from './GoalsPage';
 import { HomeGoalsCluster } from './HomeGoalsCluster';
 import { LeaderboardPage } from './LeaderboardPage';
@@ -30,6 +34,7 @@ import { StudyPage } from './StudyPage';
 import { TasksPage } from './TasksPage';
 
 type UnauthView = 'sign-in' | 'sign-up' | 'forgot-password';
+<<<<<<< HEAD
 type SignedInView =
   | 'home'
   | 'study'
@@ -39,6 +44,9 @@ type SignedInView =
   | 'leaderboard'
   | 'reminders'
   | 'profile';
+=======
+type SignedInView = 'study' | 'tasks' | 'rewards' | 'goals' | 'challenges' | 'leaderboard' | 'reminders' | 'profile';
+>>>>>>> bbb81016a73351cf36dea89736e9df3c4b754e71
 
 // Deduplicates the one-time notice fetch across React StrictMode double-mounts per signed-in session.
 const noticeFetchCache = new Map<string, Promise<ReminderFailureNoticeData[]>>();
@@ -823,10 +831,71 @@ function SignedInHomePage({
         </div>
       </aside>
 
+<<<<<<< HEAD
       <div className="app-workspace">
         <header className="floating-topbar glass-dark">
           <div className="floating-topbar__inner">
             <h1 className="floating-topbar__brand">QUILL QUEST</h1>
+=======
+      <nav style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
+        <button
+          type="button"
+          onClick={() => setView('study')}
+          disabled={view === 'study'}
+        >
+          Study
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('tasks')}
+          disabled={view === 'tasks'}
+        >
+          Tasks
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('rewards')}
+          disabled={view === 'rewards'}
+        >
+          Reward Store
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('goals')}
+          disabled={view === 'goals'}
+        >
+          Goals
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('challenges')}
+          disabled={view === 'challenges'}
+        >
+          Challenges
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('leaderboard')}
+          disabled={view === 'leaderboard'}
+        >
+          Leaderboard
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('reminders')}
+          disabled={view === 'reminders'}
+        >
+          Reminders
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('profile')}
+          disabled={view === 'profile'}
+        >
+          Profile
+        </button>
+      </nav>
+>>>>>>> bbb81016a73351cf36dea89736e9df3c4b754e71
 
             <div className="wallet-bar" aria-label="Wallet balances">
               <div className="pill-capsule" aria-label={`Coins: ${wallet ? wallet.coins : 'loading'}`}>
@@ -917,6 +986,8 @@ function SignedInHomePage({
         <RewardsPage onRewardPurchased={refreshWallet} />
       ) : view === 'goals' ? (
         <GoalsPage />
+      ) : view === 'challenges' ? (
+        <ChallengesPage userTimezone={profile.userTimezone} />
       ) : view === 'leaderboard' ? (
         <LeaderboardPage currentDisplayName={profile.displayName} />
       ) : view === 'reminders' ? (

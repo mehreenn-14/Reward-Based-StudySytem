@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { PendingChallengeAccountDeletion } from './challenge/index.js';
+import { createChallengeService, PendingChallengeAccountDeletion } from './challenge/index.js';
 import { checkDatabaseHealth, createPool } from './data-access/db.js';
 import {
   PgEconomyService,
@@ -61,7 +61,8 @@ const reminderService = createReminderService({ pool, emailService, clock });
 const taskService = createTaskService({ pool, economyService, clock });
 const studyService = createStudyService({ pool, clock, economyService, reminderService });
 const rewardService = createRewardService({ pool, economyService });
-// TODO(S14a): replace PendingChallengeAccountDeletion with the real ChallengeService once S14a/S14b lands.
+const challengeService = createChallengeService({ pool, economyService, clock });
+// TODO(S14b/S15): replace PendingChallengeAccountDeletion with real ChallengeService once settleEscrow lands.
 const challengeDeletionService = new PendingChallengeAccountDeletion();
 
 let userService;
@@ -112,6 +113,7 @@ const app = createApp({
   studyService,
   rewardService,
   reminderService,
+  challengeService,
   jwtVerifier,
   leaderboardBroadcaster: broadcaster,
   clock,
@@ -123,6 +125,9 @@ const schedulerWorker = startSchedulerWorker({
   economyService,
   reminderService,
   clock,
+  settleDue: async () => {
+    await challengeService.settleDue();
+  },
 });
 
 const server = app.listen(config.port, () => {

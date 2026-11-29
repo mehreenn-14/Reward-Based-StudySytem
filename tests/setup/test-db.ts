@@ -100,6 +100,6 @@ export async function ensureTestMigrationsApplied(pool: Pool): Promise<void> {
 
 export async function cleanTestTables(pool: Pool): Promise<void> {
   await pool.query(
-    'TRUNCATE TABLE system_alerts, scheduled_reminders, reminder_schedules, study_payments, study_segments, study_sessions, long_term_goals, rewards, tasks, economy_transactions, wallets, user_profiles RESTART IDENTITY CASCADE;',
+    'TRUNCATE TABLE challenges, streak_settings, study_payments, study_segments, study_sessions, tasks, economy_transactions, wallets, user_profiles RESTART IDENTITY CASCADE;',
   );
 }

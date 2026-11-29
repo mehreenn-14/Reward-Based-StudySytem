@@ -97,7 +97,7 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 async function jsonRequest<T>(
   url: string,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   body?: unknown,
 ): Promise<T> {
   const init: RequestInit = {
@@ -362,4 +362,100 @@ export function sendStudyHeartbeat(): Promise<StudyStateData> {
 
 export function confirmStudySession(): Promise<StudyStateData> {
   return jsonRequest('/api/study/sessions/current/confirm', 'POST', {});
+}
+
+export interface StreakMinimumEntry {
+  minutes: number;
+  effectiveFrom: string;
+}
+
+export interface StreakData {
+  localDate: string;
+  limits: { minimumMinutes: { min: number; max: number } };
+  minimum: StreakMinimumEntry | null;
+  nextMinimum: StreakMinimumEntry | null;
+  todayMinutes: number;
+  todayMet: boolean;
+  currentStreak: number;
+  streakEndsOn: 'today' | 'yesterday' | null;
+}
+
+export function fetchStudyStreak(): Promise<StreakData> {
+  return jsonRequest('/api/study/streak', 'GET');
+}
+
+export function updateStreakMinimum(minimumMinutes: number): Promise<StreakData> {
+  return jsonRequest('/api/study/streak/minimum', 'PUT', { minimumMinutes });
+}
+
+export type ChallengeState =
+  | 'PENDING'
+  | 'ACCEPTED'
+  | 'REJECTED'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'RESOLVED';
+
+export type ChallengeResult = 'WON' | 'LOST' | 'TIE' | null;
+
+export interface ChallengeData {
+  id: string;
+  role: 'sender' | 'recipient';
+  opponentId: string;
+  wager: number;
+  deadline: string;
+  state: ChallengeState;
+  displayState: ChallengeState;
+  acceptedAt: string | null;
+  result?: ChallengeResult;
+}
+
+export interface StudentLookupData {
+  studentId: string;
+  displayName: string;
+}
+
+export function lookupStudentByDisplayName(displayName: string): Promise<StudentLookupData> {
+  return jsonRequest(
+    `/api/students/lookup?displayName=${encodeURIComponent(displayName.trim())}`,
+    'GET',
+  );
+}
+
+export async function fetchStudentDisplayNames(
+  ids: readonly string[],
+): Promise<Record<string, string>> {
+  if (ids.length === 0) {
+    return {};
+  }
+  const res = await jsonRequest<{ names: Record<string, string> }>(
+    `/api/students/display-names?ids=${encodeURIComponent(ids.join(','))}`,
+    'GET',
+  );
+  return res.names;
+}
+
+export async function fetchChallenges(): Promise<ChallengeData[]> {
+  const res = await jsonRequest<{ challenges: ChallengeData[] }>('/api/challenges', 'GET');
+  return res.challenges;
+}
+
+export function sendChallenge(input: {
+  recipientId: string;
+  wager: number;
+  deadline: string;
+}): Promise<ChallengeData> {
+  return jsonRequest('/api/challenges', 'POST', input);
+}
+
+export function acceptChallenge(challengeId: string): Promise<ChallengeData> {
+  return jsonRequest(`/api/challenges/${encodeURIComponent(challengeId)}/accept`, 'POST', {});
+}
+
+export function rejectChallenge(challengeId: string): Promise<ChallengeData> {
+  return jsonRequest(`/api/challenges/${encodeURIComponent(challengeId)}/reject`, 'POST', {});
+}
+
+export function cancelChallenge(challengeId: string): Promise<ChallengeData> {
+  return jsonRequest(`/api/challenges/${encodeURIComponent(challengeId)}/cancel`, 'POST', {});
 }

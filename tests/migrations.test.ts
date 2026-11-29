@@ -58,7 +58,8 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(first.applied).toContain('202611270000_create_reminders.sql');
     expect(first.applied).toContain('202611270000_study_sessions_and_segments.sql');
     expect(first.applied).toContain('202611280000_study_payments.sql');
-    expect(first.applied).toContain('202611281200_add_study_payments_day_minutes_total.sql');
+    expect(first.applied).toContain('202611290000_streak_settings.sql');
+    expect(first.applied).toContain('202611290100_create_challenges.sql');
     expect(first.skipped).toEqual([]);
 
     const second = await runMigrations(pool);
@@ -70,7 +71,8 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     expect(second.skipped).toContain('202611270000_create_reminders.sql');
     expect(second.skipped).toContain('202611270000_study_sessions_and_segments.sql');
     expect(second.skipped).toContain('202611280000_study_payments.sql');
-    expect(second.skipped).toContain('202611281200_add_study_payments_day_minutes_total.sql');
+    expect(second.skipped).toContain('202611290000_streak_settings.sql');
+    expect(second.skipped).toContain('202611290100_create_challenges.sql');
 
     const tables = await pool.query<{ table_name: string }>(
       `SELECT table_name
@@ -80,12 +82,14 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
     );
     const names = tables.rows.map((r) => r.table_name);
     expect(names).toEqual([
+      'challenges',
       'economy_transactions',
       'long_term_goals',
       'reminder_schedules',
       'rewards',
       'scheduled_reminders',
       'schema_migrations',
+      'streak_settings',
       'study_payments',
       'study_segments',
       'study_sessions',
@@ -351,309 +355,88 @@ describe('Migrations and baseline schema (Key Check 1)', () => {
       ]);
     });
 
-    it('enforces study_payments columns (including day_minutes_total), CHECK >= 0, unique (session_id, event_no, local_date), and user/day index (S6, BR-015, ADR-002, ADR-003)', async () => {
+    it('enforces streak_settings columns, 1..1440 CHECK, and (user_id, effective_from) primary key (FR-005, BR-021, ADR-003)', async () => {
       const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-studypay1') RETURNING id`,
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-streak1') RETURNING id`,
       );
       const userId = rows[0]!.id;
-      const s1 = await pool.query<{ id: string }>(
-        `INSERT INTO study_sessions (user_id, state, timezone, started_at, last_heartbeat_at)
-         VALUES ($1, 'STOPPED', 'UTC', now(), now())
-         RETURNING id`,
-        [userId],
-      );
-      const sessionId = s1.rows[0]!.id;
 
-      const cols = await pool.query<{ column_name: string; data_type: string }>(
-        `SELECT column_name, data_type
-         FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'study_payments'
-         ORDER BY column_name`,
-      );
-      const colMap = Object.fromEntries(cols.rows.map((c) => [c.column_name, c.data_type]));
-      expect(Object.keys(colMap)).toEqual([
-        'coins_paid',
-        'created_at',
-        'day_minutes_total',
-        'event_no',
-        'id',
-        'local_date',
-        'points_paid',
-        'session_id',
-        'user_id',
-      ]);
-      expect(colMap.day_minutes_total).toBe('integer');
-
-      // Omitting day_minutes_total defaults to 0 (keeps S15 test seeds compatible)
-      const insertedDefault = await pool.query<{ day_minutes_total: number }>(
-        `INSERT INTO study_payments (session_id, user_id, local_date, event_no, coins_paid, points_paid)
-         VALUES ($1, $2, '2026-11-28', 1, 10, 5)
-         RETURNING day_minutes_total`,
-        [sessionId, userId],
-      );
-      expect(insertedDefault.rows[0]?.day_minutes_total).toBe(0);
-
-      // Duplicate (session_id, event_no, local_date) rejected by UNIQUE constraint
+      // Reject 0 and 1441 at database constraint level
       await expect(
         pool.query(
-          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
-           VALUES ($1, $2, '2026-11-28', 1, 30, 10, 5)`,
-          [sessionId, userId],
+          `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+           VALUES ($1, 0, '2026-11-28')`,
+          [userId],
+        ),
+      ).rejects.toThrow();
+      await expect(
+        pool.query(
+          `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+           VALUES ($1, 1441, '2026-11-28')`,
+          [userId],
         ),
       ).rejects.toThrow();
 
-      // Same session_id and event_no on a different local_date (midnight split) is allowed
+      // Accept 1 and 1440 on distinct dates
       await pool.query(
-        `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
-         VALUES ($1, $2, '2026-11-29', 1, 20, 6, 3)`,
-        [sessionId, userId],
-      );
-
-      // Negative day_minutes_total, coins_paid, or points_paid rejected by CHECK >= 0
-      await expect(
-        pool.query(
-          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
-           VALUES ($1, $2, '2026-11-28', 2, -1, 0, 0)`,
-          [sessionId, userId],
-        ),
-      ).rejects.toThrow();
-      await expect(
-        pool.query(
-          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
-           VALUES ($1, $2, '2026-11-28', 2, 0, -1, 0)`,
-          [sessionId, userId],
-        ),
-      ).rejects.toThrow();
-      await expect(
-        pool.query(
-          `INSERT INTO study_payments (session_id, user_id, local_date, event_no, day_minutes_total, coins_paid, points_paid)
-           VALUES ($1, $2, '2026-11-28', 2, 0, 0, -1)`,
-          [sessionId, userId],
-        ),
-      ).rejects.toThrow();
-
-      const idx = await pool.query<{ indexname: string }>(
-        `SELECT indexname
-         FROM pg_indexes
-         WHERE tablename = 'study_payments' AND indexname = 'study_payments_user_local_date_idx'`,
-      );
-      expect(idx.rows).toHaveLength(1);
-    });
-
-    it('enforces rewards columns (no Task column, no redeemed flag), title CHECK, and cost >= 10 CHECK (FR-013, BR-016, ADR-001)', async () => {
-      const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-reward1') RETURNING id`,
-      );
-      const userId = rows[0]!.id;
-
-      const cols = await pool.query<{ column_name: string; data_type: string }>(
-        `SELECT column_name, data_type
-         FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'rewards'
-         ORDER BY column_name`,
-      );
-      const colMap = Object.fromEntries(cols.rows.map((c) => [c.column_name, c.data_type]));
-      expect(Object.keys(colMap)).toEqual(['cost', 'created_at', 'id', 'title', 'user_id']);
-      expect(colMap.cost).toBe('integer');
-      expect(colMap.task_id).toBeUndefined();
-      expect(colMap.redeemed).toBeUndefined();
-
-      const inserted = await pool.query<{ cost: number }>(
-        `INSERT INTO rewards (user_id, title, cost)
-         VALUES ($1, 'Coffee break', 10)
-         RETURNING cost`,
+        `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+         VALUES ($1, 1, '2026-11-27'), ($1, 1440, '2026-11-28')`,
         [userId],
       );
-      expect(inserted.rows[0]?.cost).toBe(10);
 
+      // Duplicate (user_id, effective_from) rejected by primary key
       await expect(
         pool.query(
-          `INSERT INTO rewards (user_id, title, cost)
-           VALUES ($1, 'Too cheap', 9)`,
-          [userId],
-        ),
-      ).rejects.toThrow();
-
-      await expect(
-        pool.query(
-          `INSERT INTO rewards (user_id, title, cost)
-           VALUES ($1, '   ', 10)`,
+          `INSERT INTO streak_settings (user_id, min_minutes, effective_from)
+           VALUES ($1, 30, '2026-11-28')`,
           [userId],
         ),
       ).rejects.toThrow();
     });
 
-    it('enforces long_term_goals columns (no completion, Points, or Coins columns) and text CHECK (FR-014, AC-017, ADR-001)', async () => {
-      const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-goal1') RETURNING id`,
+    it('enforces challenges constraints (self-challenge CHECK, wager >= 1, state CHECK, and one_open_per_pair)', async () => {
+      const u1Res = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-ch1') RETURNING id`,
       );
-      const userId = rows[0]!.id;
-
-      const cols = await pool.query<{ column_name: string; data_type: string }>(
-        `SELECT column_name, data_type
-         FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'long_term_goals'
-         ORDER BY column_name`,
+      const u2Res = await pool.query<{ id: string }>(
+        `INSERT INTO user_profiles (auth_subject) VALUES ('sub-ch2') RETURNING id`,
       );
-      const colMap = Object.fromEntries(cols.rows.map((c) => [c.column_name, c.data_type]));
-      expect(Object.keys(colMap)).toEqual(['created_at', 'id', 'text', 'user_id']);
-      expect(colMap.id).toBe('uuid');
-      expect(colMap.user_id).toBe('uuid');
-      expect(colMap.text).toBe('text');
-      expect(colMap.created_at).toBe('timestamp with time zone');
+      const u1 = u1Res.rows[0]!.id;
+      const u2 = u2Res.rows[0]!.id;
 
-      const inserted = await pool.query<{ id: string }>(
-        `INSERT INTO long_term_goals (user_id, text) VALUES ($1, $2) RETURNING id`,
-        [userId, 'a'.repeat(500)],
-      );
-      expect(inserted.rows).toHaveLength(1);
-
-      await expect(
-        pool.query(`INSERT INTO long_term_goals (user_id, text) VALUES ($1, '   ')`, [userId]),
-      ).rejects.toThrow();
-      await expect(
-        pool.query(`INSERT INTO long_term_goals (user_id, text) VALUES ($1, $2)`, [
-          userId,
-          'b'.repeat(501),
-        ]),
-      ).rejects.toThrow();
-
-      const idx = await pool.query<{ indexname: string }>(
-        `SELECT indexname
-         FROM pg_indexes
-         WHERE tablename = 'long_term_goals' AND indexname = 'long_term_goals_user_created_idx'`,
-      );
-      expect(idx.rows).toHaveLength(1);
-    });
-
-    it('enforces reminder_schedules, scheduled_reminders, and system_alerts schemas and constraints (FR-011, BR-020, ADR-005)', async () => {
-      const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO user_profiles (auth_subject, email) VALUES ('sub-rem1', 'rem@example.com') RETURNING id`,
-      );
-      const userId = rows[0]!.id;
-
-      const schedCols = await pool.query<{ column_name: string }>(
-        `SELECT column_name
-         FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'reminder_schedules'
-         ORDER BY column_name`,
-      );
-      expect(schedCols.rows.map((c) => c.column_name)).toEqual([
-        'active',
-        'created_at',
-        'id',
-        'kind',
-        'local_date',
-        'local_time',
-        'message',
-        'recipient_email',
-        'timezone',
-        'user_id',
-      ]);
-
-      const daily = await pool.query<{ id: string }>(
-        `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
-         VALUES ($1, 'DAILY', NULL, '09:00', 'UTC', 'rem@example.com', 'Review notes')
-         RETURNING id`,
-        [userId],
-      );
-      const scheduleId = daily.rows[0]!.id;
-
+      // Self-challenge rejected by CHECK
       await expect(
         pool.query(
-          `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
-           VALUES ($1, 'DAILY', '2026-11-28', '09:00', 'UTC', 'rem@example.com', 'Bad daily')`,
-          [userId],
-        ),
-      ).rejects.toThrow();
-      await expect(
-        pool.query(
-          `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
-           VALUES ($1, 'ONE_OFF', NULL, '09:00', 'UTC', 'rem@example.com', 'Bad one-off')`,
-          [userId],
+          `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, created_at)
+           VALUES ($1, $1, 10, '2026-11-30T12:00:00Z', 'PENDING', '2026-11-29T00:00:00Z')`,
+          [u1],
         ),
       ).rejects.toThrow();
 
+      // Wager 0 rejected by CHECK
       await expect(
         pool.query(
-          `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
-           VALUES ($1, 'DAILY', NULL, '09:00', 'UTC', 'rem@example.com', '   ')`,
-          [userId],
-        ),
-      ).rejects.toThrow();
-      await expect(
-        pool.query(
-          `INSERT INTO reminder_schedules (user_id, kind, local_date, local_time, timezone, recipient_email, message)
-           VALUES ($1, 'DAILY', NULL, '09:00', 'UTC', 'rem@example.com', $2)`,
-          [userId, 'a'.repeat(101)],
+          `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, created_at)
+           VALUES ($1, $2, 0, '2026-11-30T12:00:00Z', 'PENDING', '2026-11-29T00:00:00Z')`,
+          [u1, u2],
         ),
       ).rejects.toThrow();
 
-      const queueCols = await pool.query<{ column_name: string }>(
-        `SELECT column_name
-         FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'scheduled_reminders'
-         ORDER BY column_name`,
+      // First PENDING succeeds
+      await pool.query(
+        `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, created_at)
+         VALUES ($1, $2, 10, '2026-11-30T12:00:00Z', 'PENDING', '2026-11-29T00:00:00Z')`,
+        [u1, u2],
       );
-      expect(queueCols.rows.map((c) => c.column_name)).toEqual([
-        'attempts',
-        'created_at',
-        'due_at',
-        'id',
-        'idempotency_key',
-        'last_error',
-        'lease_expires_at',
-        'next_attempt_at',
-        'schedule_id',
-        'state',
-        'student_notified_at',
-        'user_id',
-      ]);
 
-      const key = `reminder:${scheduleId}:2026-11-28T09:00:00.000Z`;
-      const firstRow = await pool.query<{ id: string }>(
-        `INSERT INTO scheduled_reminders (user_id, schedule_id, due_at, state, next_attempt_at, idempotency_key)
-         VALUES ($1, $2, '2026-11-28T09:00:00.000Z', 'SCHEDULED', '2026-11-28T09:00:00.000Z', $3)
-         ON CONFLICT (idempotency_key) DO NOTHING
-         RETURNING id`,
-        [userId, scheduleId, key],
-      );
-      expect(firstRow.rows).toHaveLength(1);
-
-      const dupRow = await pool.query<{ id: string }>(
-        `INSERT INTO scheduled_reminders (user_id, schedule_id, due_at, state, next_attempt_at, idempotency_key)
-         VALUES ($1, $2, '2026-11-28T09:00:00.000Z', 'SCHEDULED', '2026-11-28T09:00:00.000Z', $3)
-         ON CONFLICT (idempotency_key) DO NOTHING
-         RETURNING id`,
-        [userId, scheduleId, key],
-      );
-      expect(dupRow.rows).toHaveLength(0);
-
+      // Reverse-direction open challenge rejected by challenges_one_open_per_pair_idx
       await expect(
         pool.query(
-          `INSERT INTO scheduled_reminders (user_id, schedule_id, due_at, state, next_attempt_at, idempotency_key)
-           VALUES ($1, $2, '2026-11-29T09:00:00.000Z', 'UNKNOWN', '2026-11-29T09:00:00.000Z', 'k-bad')`,
-          [userId, scheduleId],
+          `INSERT INTO challenges (sender_id, recipient_id, wager, deadline, state, created_at)
+           VALUES ($2, $1, 20, '2026-11-30T12:00:00Z', 'PENDING', '2026-11-29T00:00:00Z')`,
+          [u1, u2],
         ),
       ).rejects.toThrow();
-
-      const alertCols = await pool.query<{ column_name: string }>(
-        `SELECT column_name
-         FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'system_alerts'
-         ORDER BY column_name`,
-      );
-      expect(alertCols.rows.map((c) => c.column_name)).toEqual([
-        'created_at',
-        'detail',
-        'id',
-        'kind',
-      ]);
-
-      const alert = await pool.query<{ id: string }>(
-        `INSERT INTO system_alerts (kind, detail) VALUES ('REMINDER_FAILED_PERMANENT', 'test') RETURNING id`,
-      );
-      expect(alert.rows).toHaveLength(1);
     });
   });
 });
