@@ -84,7 +84,7 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | S14b | Challenge settlement: winner, tie | BR-010, BR-011 | C (Economy check by B) | S14a | HITL | 2 | Done |
 | S10 | Long-Term Goals | FR-014 | A | S1 | AFK | 2 | Done |
 | S15 | Account deletion (integration slice) | AC-024, BR-010 | A | S1, S2, S5, S8, S10, S13, S14a/b | HITL | 3 | Done |
-| S17 | Personal Wall Notes: private dashboard CRUD, concurrent-safe 10-note limit, account-deletion cleanup | FR-015, BR-023, AC-025, AC-024, ADR-007 | All | S1, S15 | HITL | 2 | Done |
+| S17 | Personal Wall Notes: private dashboard CRUD, concurrent-safe 10-note limit, account-deletion cleanup | FR-015, BR-023, AC-025, AC-024, ADR-007 | B | S1, S15 | HITL | 2 | Done |
 | S16 | Final validation, manual, report | NFR-001, CCP, Gate 5 | All | all, S17 | n/a | 3 | Done |
 
 Priority 1 is the core earn, spend and rank loop. If time runs short, cuts are made in this order: S15 first, then S10, then S7. Each cut is recorded in the next plan version and in the PRD so the documents do not drift from the product.
@@ -124,7 +124,7 @@ Friday 27 Nov is the deadline day, not a buffer. **Feature freeze is Thursday ev
 | Tue 24 Nov | S0 together; plan-v02; README; Supabase and Brevo setup; then S1 | S0 together; then S4 | S0 together; then S5 against the dev auth stub |
 | Wed 25 Nov | S2, S3, S8 | S11, S12 | S6, S7, start S14a |
 | Thu 26 Nov | S9 first, then S13, S10; S15 only if time remains | Economy side of S14a/S14b; add `settleDue` to the scheduler; Gates 4 and 5 for the Economy slices | S14a, S14b |
-| Fri 27 Nov | Final validation, report, demonstration preparation; check the deadline time in the D4 brief | | |
+| Fri 27 Nov | Final validation, demonstration preparation; check the deadline time in the D4 brief |Complete S17 and validate, verify testing evidence | CCP and final report|
 
 ## 7. Dependencies and contract rules
 
