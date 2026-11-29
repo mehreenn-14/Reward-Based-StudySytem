@@ -85,9 +85,9 @@ Technology (ADR-006): TypeScript on Node.js, Express, React with Vite, PostgreSQ
 | S10 | Long-Term Goals | FR-014 | A | S1 | AFK | 2 | Done |
 | S15 | Account deletion (integration slice) | AC-024, BR-010 | A | S1, S2, S5, S8, S10, S13, S14a/b | HITL | 3 | Done |
 | S17 | Personal Wall Notes: private dashboard CRUD, concurrent-safe 10-note limit, account-deletion cleanup | FR-015, BR-023, AC-025, AC-024, ADR-007 | B | S1, S15 | HITL | 2 | Done |
-| S16 | Final validation, manual, report | NFR-001, CCP, Gate 5 | All | all, S17 | n/a | 3 | Done |
+| S16 | Final validation| NFR-001, Gate 5 | All | all, S17 | n/a | 3 | Done |
 
-Priority 1 is the core earn, spend and rank loop. If time runs short, cuts are made in this order: S15 first, then S10, then S7. Each cut is recorded in the next plan version and in the PRD so the documents do not drift from the product.
+After the slices are complete, member B (Tehreem) will finalize testing evidence and member C (Fatima) will complete final report with CCP.Priority 1 is the core earn, spend and rank loop. If time runs short, cuts are made in this order: S17 first, then S15, then S10, then S7. Each cut is recorded in the next plan version and in the PRD so the documents do not drift from the product.
 
 ### Acceptance criteria and key checks
 
