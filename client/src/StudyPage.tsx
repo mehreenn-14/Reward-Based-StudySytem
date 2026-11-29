@@ -47,49 +47,6 @@ function errorMessageOf(err: unknown): string {
   return 'Connection lost or request failed. Please try again.';
 }
 
-<<<<<<< HEAD
-=======
-const cardStyle = {
-  border: '1px solid #d1d5db',
-  borderRadius: '0.5rem',
-  padding: '1rem',
-  marginBottom: '1rem',
-  backgroundColor: '#ffffff',
-  color: '#111827',
-} as const;
-
-const primaryButtonStyle = {
-  padding: '0.55rem 1rem',
-  fontSize: '1rem',
-  fontWeight: 600,
-  cursor: 'pointer',
-  backgroundColor: '#1d4ed8',
-  color: '#ffffff',
-  border: '1px solid #1e40af',
-  borderRadius: '0.375rem',
-} as const;
-
-const secondaryButtonStyle = {
-  padding: '0.55rem 1rem',
-  fontSize: '1rem',
-  cursor: 'pointer',
-  backgroundColor: '#f3f4f6',
-  color: '#111827',
-  border: '1px solid #9ca3af',
-  borderRadius: '0.375rem',
-} as const;
-
-const badgeStyle = (bg: string, fg: string) =>
-  ({
-    display: 'inline-block',
-    padding: '0.2rem 0.6rem',
-    borderRadius: '9999px',
-    fontSize: '0.85rem',
-    fontWeight: 600,
-    backgroundColor: bg,
-    color: fg,
-  }) as const;
-
 function pluralize(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
@@ -163,33 +120,42 @@ function StreakCard({
     : 0;
 
   return (
-    <div style={cardStyle} aria-labelledby="streak-heading">
-      <h3 id="streak-heading" style={{ marginTop: 0, marginBottom: '0.75rem' }}>
-        Your streak
-      </h3>
+    <div
+      className="item-row study-card"
+      style={{ marginTop: '1rem' }}
+      aria-labelledby="streak-heading"
+    >
+      <div className="study-card__top">
+        <h3 id="streak-heading" style={{ margin: 0 }}>
+          Your streak
+        </h3>
+        {streak && minimum && (
+          <span
+            className={`status-badge ${streak.todayMet ? 'status-badge--completed' : 'status-badge--pending'}`}
+          >
+            <span aria-hidden="true">🔥 </span>
+            {pluralize(currentStreak, 'day', 'days')}
+          </span>
+        )}
+      </div>
 
       {loading && !streak ? (
-        <p>Loading streak...</p>
+        <p className="state-box">Loading streak...</p>
       ) : (
         <>
           {error && (
-            <div role="alert" style={{ color: '#991b1b', marginBottom: '0.75rem' }}>
+            <div role="alert" className="feedback feedback--error">
               {error}
             </div>
           )}
 
           {streak && !minimum && !nextMinimum && (
-            <p style={{ marginTop: 0 }}>Set a daily study minimum to start a streak.</p>
+            <p className="study-card__copy">Set a daily study minimum to start a streak.</p>
           )}
 
           {streak && minimum && (
-            <div style={{ marginBottom: '1rem' }}>
-              <div style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '0.5rem' }}>
-                <span aria-hidden="true">🔥 </span>
-                {pluralize(currentStreak, 'day', 'days')}
-              </div>
-
-              <div style={{ marginBottom: '0.4rem' }}>
+            <div className="study-card">
+              <div className="study-card__total">
                 Today: <strong>{todayMinutes}</strong> / {minimum.minutes} min
               </div>
 
@@ -202,32 +168,35 @@ function StreakCard({
                 style={{
                   width: '100%',
                   height: '0.65rem',
-                  backgroundColor: '#e5e7eb',
-                  borderRadius: '9999px',
+                  backgroundColor: 'var(--glass-bg-row)',
+                  border: '1px solid var(--glass-row-border)',
+                  borderRadius: 'var(--radius-pill)',
                   overflow: 'hidden',
-                  marginBottom: '0.6rem',
                 }}
               >
                 <div
                   style={{
                     width: `${progressPct}%`,
                     height: '100%',
-                    backgroundColor: streak.todayMet ? '#16a34a' : '#2563eb',
+                    backgroundColor: streak.todayMet
+                      ? 'var(--color-olive)'
+                      : 'var(--color-golden)',
+                    transition: 'width 200ms ease',
                   }}
                 />
               </div>
 
               {currentStreak === 0 ? (
-                <p style={{ margin: '0 0 0.25rem' }}>
+                <p className="study-card__copy">
                   No streak yet. Study at least {pluralize(minimum.minutes, 'minute', 'minutes')}{' '}
                   today to start one.
                 </p>
               ) : streak.streakEndsOn === 'today' ? (
-                <p style={{ margin: '0 0 0.25rem' }}>
+                <p className="study-card__copy">
                   You met today&apos;s minimum. Your streak is {pluralize(currentStreak, 'day', 'days')}.
                 </p>
               ) : (
-                <p style={{ margin: '0 0 0.25rem' }}>
+                <p className="study-card__copy">
                   Today isn&apos;t done yet. Your {currentStreak}-day run is kept until the end of
                   today. Study{' '}
                   {pluralize(Math.max(1, minimum.minutes - todayMinutes), 'minute', 'minutes')} more
@@ -235,27 +204,24 @@ function StreakCard({
                 </p>
               )}
 
-              <p style={{ margin: 0, fontSize: '0.85rem', color: '#4b5563' }}>
+              <p className="study-card__date" style={{ margin: 0 }}>
                 Counts when you pause or stop the timer.
               </p>
             </div>
           )}
 
           {streak && nextMinimum && (
-            <p style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', color: '#1e3a8a' }}>
+            <p className="feedback feedback--info" style={{ marginBottom: 0 }}>
               Your minimum of {pluralize(nextMinimum.minutes, 'minute', 'minutes')} applies from{' '}
               {nextMinimum.effectiveFrom}.
             </p>
           )}
 
           <form onSubmit={(e) => void handleSubmit(e)}>
-            <label
-              htmlFor="streak-minimum-input"
-              style={{ display: 'block', fontWeight: 600, marginBottom: '0.35rem' }}
-            >
+            <label htmlFor="streak-minimum-input" className="field">
               Daily minimum (minutes)
             </label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+            <div className="row-actions" style={{ marginTop: 0 }}>
               <input
                 id="streak-minimum-input"
                 type="number"
@@ -265,31 +231,31 @@ function StreakCard({
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 aria-describedby="streak-minimum-help"
-                style={{
-                  width: '7rem',
-                  padding: '0.45rem 0.6rem',
-                  fontSize: '1rem',
-                  border: '1px solid #9ca3af',
-                  borderRadius: '0.375rem',
-                }}
+                className="input"
+                style={{ width: '8rem', marginTop: 0 }}
               />
-              <button type="submit" disabled={saving} style={secondaryButtonStyle}>
+              <button
+                type="submit"
+                disabled={saving}
+                className={`btn btn--secondary${saving ? ' btn--loading' : ''}`}
+              >
                 {saving ? 'Saving...' : 'Save'}
               </button>
             </div>
-            <p
-              id="streak-minimum-help"
-              style={{ margin: '0.4rem 0 0', fontSize: '0.85rem', color: '#4b5563' }}
-            >
+            <p id="streak-minimum-help" className="study-card__date" style={{ margin: '0.45rem 0 0' }}>
               {minLimit} to {maxLimit}. A change applies from today and does not change earlier days.
             </p>
             {formError && (
-              <p role="alert" style={{ margin: '0.5rem 0 0', color: '#991b1b', fontSize: '0.9rem' }}>
+              <p role="alert" className="feedback feedback--error" style={{ marginTop: '0.6rem', marginBottom: 0 }}>
                 {formError}
               </p>
             )}
-            <div aria-live="polite" style={{ marginTop: '0.4rem', color: '#166534', fontSize: '0.9rem' }}>
-              {saveMessage ?? ''}
+            <div aria-live="polite" style={{ marginTop: saveMessage ? '0.6rem' : 0 }}>
+              {saveMessage && (
+                <p className="feedback feedback--success" style={{ marginBottom: 0 }}>
+                  {saveMessage}
+                </p>
+              )}
             </div>
           </form>
         </>
@@ -297,8 +263,6 @@ function StreakCard({
     </div>
   );
 }
-
->>>>>>> bbb81016a73351cf36dea89736e9df3c4b754e71
 function summarizeStudyPayments(
   payments?: readonly StudyPaymentSummaryItem[],
 ): { coins: number; points: number } | null {
